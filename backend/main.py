@@ -33,7 +33,9 @@ from embeddings.queue import get_embed_queue
 from embeddings.generate import list_pending_embed_file_ids
 from embeddings.store import DEFAULT_EMBED_MODEL
 from llm.client import DEFAULT_CHAT_MODEL, ChatClientError, chat
-from llm.schemas import ChatRequest, ChatResponse
+from llm.pull import get_pull_job
+from llm.schemas import ChatRequest, ChatResponse, ModelPullStatus, OllamaSetupStatus
+from llm.setup import ollama_setup_status
 
 APP_VERSION = "0.0.4"
 
@@ -337,3 +339,34 @@ async def post_llm_chat(body: ChatRequest):
     except ChatClientError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return ChatResponse(reply=reply, model=DEFAULT_CHAT_MODEL)
+
+
+@app.get("/ollama/setup", response_model=OllamaSetupStatus)
+async def get_ollama_setup():
+    """Guided setup snapshot — engine, default models, pull progress (#133)."""
+    return await ollama_setup_status()
+
+
+@app.post("/ollama/models/pull", response_model=ModelPullStatus)
+async def post_ollama_models_pull():
+    """
+    Start pulling missing default models (nomic-embed-text, llama3.2:3b).
+
+    No-op success if they are already present. Soft-fails 503 when Ollama
+    is not answering — classic search stays usable (Decision #003).
+    """
+    setup = await ollama_setup_status()
+    if setup.ollama_status != "available":
+        raise HTTPException(
+            status_code=503,
+            detail="Ollama is not running. Start it, then download models.",
+        )
+    job = get_pull_job()
+    snapshot = await asyncio.to_thread(job.start)
+    return ModelPullStatus(**snapshot)
+
+
+@app.get("/ollama/models/pull", response_model=ModelPullStatus)
+async def get_ollama_models_pull():
+    """Current in-app model pull progress (#133)."""
+    return ModelPullStatus(**get_pull_job().snapshot())

@@ -9,6 +9,7 @@ import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import AppMark from './brand/AppMark'
+import OllamaSetup from './OllamaSetup'
 import { colors } from '../theme'
 import appConfig from '@app-config'
 import { CONTENT_TYPES_CAPTION } from '../supportedContentTypes'
@@ -166,6 +167,7 @@ export default function Settings({ onBack }) {
 
   useEffect(() => {
     void refreshIndexStatus()
+    void refreshHealthQuiet()
     if (window.api?.getOpenAtLogin) {
       void window.api.getOpenAtLogin().then((result) => {
         if (result?.ok) setOpenAtLoginState(Boolean(result.enabled))
@@ -916,6 +918,13 @@ export default function Settings({ onBack }) {
             </Typography>
           ) : null}
         </Box>
+
+        <OllamaSetup
+          onReadyChange={() => {
+            void refreshHealthQuiet()
+            void refreshIndexStatus()
+          }}
+        />
 
         <Box sx={{ mb: 2 }}>
           <Typography

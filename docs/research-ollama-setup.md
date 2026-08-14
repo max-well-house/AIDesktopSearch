@@ -1,6 +1,6 @@
 # Guided Ollama setup — Windows install spike (#133a)
 
-Research for in-app guided setup (Wave 3 UI). Goal: get Ollama + default models onto the machine **without** a terminal tutorial as the primary path. Meshen never bundles Ollama into the portable (size / update story).
+Research for in-app guided setup (Wave 3 UI — **shipped in #133b**). Goal: get Ollama + default models onto the machine **without** a terminal tutorial as the primary path. Meshen never bundles Ollama into the portable (size / update story).
 
 ## Recommended primary path
 
@@ -12,7 +12,7 @@ Research for in-app guided setup (Wave 3 UI). Goal: get Ollama + default models 
 | Landing page | [ollama.com/download/windows](https://ollama.com/download/windows) |
 | After install | Ollama usually starts from Start menu / tray; API at `http://127.0.0.1:11434` |
 
-In-app flow (planned for #133b): detect missing/not-running → primary button downloads/opens `OllamaSetup.exe` (or starts an already-downloaded copy) → user completes UAC/installer → Meshen polls `/api/version` → in-app `ollama pull` for models.
+In-app flow (#133b): detect missing/not-running → primary button downloads/opens `OllamaSetup.exe` (or starts an already-downloaded copy) → user completes UAC/installer → Meshen polls `/api/version` → in-app `ollama pull` for models.
 
 ## Secondary path: winget
 
@@ -79,10 +79,10 @@ Pull via Ollama HTTP or `ollama pull` spawned with UI progress — never ask the
 - Bundling full Ollama into the portable
 - Replacing Ollama with a vendored embed-only runtime (separate research if needed)
 
-## Recommendation for #133b
+## Recommendation for #133b (shipped)
 
-1. Primary CTA: download/open **OllamaSetup.exe** (OS consent UI).
+1. Primary CTA: download/open **OllamaSetup.exe** (OS consent UI) — Settings → Local AI.
 2. Poll health until `available` or timeout with recovery copy.
-3. In-app pull `nomic-embed-text` + `llama3.2:3b` with progress.
-4. Success → `semantic_query_ready` / `chat_ready` without a shell.
+3. In-app pull `nomic-embed-text` + `llama3.2:3b` with progress (`POST /ollama/models/pull`).
+4. Success → `semantic_query_ready` / `chat_ready` without a shell (after folders index/embed).
 5. Docs: terminal / winget / install.ps1 = advanced only.

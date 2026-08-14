@@ -73,15 +73,17 @@ python tools/corpus/eval_search.py --include-rag
 | `--manifest` | Path to `manifest.json` (default under Documents) |
 | `--base-url` | API base (default `http://127.0.0.1:8000`) |
 | `--modes` | Comma list: `classic`, `semantic` (default both) |
-| `--include-rag` | Also run `expected_rag` (after #71/#72) |
+| `--include-rag` | Also run `expected_rag` (citations + non-empty answer) |
 
-Semantic rows are skipped when `semantic_query_ready` is false. RAG rows are skipped unless `--include-rag`.
+Semantic rows are skipped when `semantic_query_ready` is false. RAG rows are skipped unless `--include-rag`, and skipped when `chat_ready` is false.
+
+RAG checks: a non-empty `answer` **and** `must_include` paths in `citations` (falling back to `results`).
 
 ## Manifest fields
 
 - `version` — `2` for v1.1 content + structured expectations
 - `expected_search` — classic + semantic control queries
-- `expected_rag` — question → grounded files (assert after RAG ships)
+- `expected_rag` — question → grounded files (asserted with `--include-rag`)
 - `control.invoice_paths` / `phoenix_paths` — filename control sets
 - `files[]` — inventory with tags
 

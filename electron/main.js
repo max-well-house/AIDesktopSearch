@@ -25,6 +25,9 @@ const {
   postEmbeddingsPause,
   postEmbeddingsResume,
   fetchSearch,
+  fetchOllamaSetup,
+  postOllamaPull,
+  fetchOllamaPull,
   ensureBackend,
   stopBackend,
   waitForChildExit,
@@ -43,6 +46,7 @@ const {
   setLauncherShortcut,
 } = require('./prefs')
 const { checkForUpdates } = require('./updates')
+const { launchInstaller, startOllama, getInstallState } = require('./ollamaSetup')
 
 const RENDERER_DEV_URL = process.env.ELECTRON_RENDERER_URL || 'http://127.0.0.1:5173'
 const LAUNCHER_SHORTCUT_FALLBACK = 'Control+Shift+Space'
@@ -102,6 +106,21 @@ ipcMain.handle('api:search', async (_event, query, limit, mode) => {
   const searchMode =
     mode == null || mode === '' ? 'auto' : String(mode)
   return fetchSearch(q, Math.min(Math.floor(capped), 200), searchMode)
+})
+ipcMain.handle('api:ollama-setup', async () => fetchOllamaSetup())
+ipcMain.handle('api:ollama-pull', async () => postOllamaPull())
+ipcMain.handle('api:ollama-pull-status', async () => fetchOllamaPull())
+ipcMain.handle('ollama:install-status', async () => getInstallState())
+ipcMain.handle('ollama:launch-installer', async () => {
+  const sendProgress = (payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ollama:install-progress', payload)
+    }
+  }
+  return launchInstaller(sendProgress)
+})
+ipcMain.handle('ollama:start', async (_event, binaryPath) => {
+  return startOllama(binaryPath)
 })
 ipcMain.handle('api:open-path', async (_event, filePath) => {
   if (!filePath || typeof filePath !== 'string') {

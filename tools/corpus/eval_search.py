@@ -5,12 +5,13 @@ Requires:
   1. ``python tools/corpus/generate.py`` (or an existing corpus + manifest)
   2. Meshen backend running with that corpus folder as an index root
   3. For ``mode: semantic`` entries: embeddings ready (Ollama + nomic-embed-text)
+  4. For ``--include-rag``: chat model ready (llama3.2:3b) and citations (#71/#72)
 
 Usage (from repo root):
   python tools/corpus/eval_search.py
   python tools/corpus/eval_search.py --manifest %USERPROFILE%\\Documents\\Meshen-TestCorpus\\manifest.json
   python tools/corpus/eval_search.py --modes classic   # skip semantic
-  python tools/corpus/eval_search.py --include-rag     # also run expected_rag (needs #71)
+  python tools/corpus/eval_search.py --include-rag     # also run expected_rag
 """
 
 from __future__ import annotations
@@ -49,9 +50,13 @@ def _normalize_expectation(raw) -> dict | None:
     return None
 
 
-def _hit_paths(payload: dict) -> list[str]:
-    results = payload.get("results") or []
+def _hit_paths(payload: dict, *, include_citations: bool = False) -> list[str]:
     paths: list[str] = []
+    if include_citations:
+        for hit in payload.get("citations") or []:
+            if isinstance(hit, dict) and hit.get("path"):
+                paths.append(str(hit["path"]).replace("\\", "/"))
+    results = payload.get("results") or []
     for hit in results:
         if isinstance(hit, dict) and hit.get("path"):
             paths.append(str(hit["path"]).replace("\\", "/"))
@@ -70,11 +75,11 @@ def _matches_rel(abs_path: str, rel: str, corpus_root: Path) -> bool:
         return False
 
 
-def _search(base_url: str, query: str, *, mode: str, limit: int) -> dict:
+def _search(base_url: str, query: str, *, mode: str, limit: int, timeout: float = 60) -> dict:
     params = urllib.parse.urlencode({"q": query, "mode": mode, "limit": limit})
     url = f"{base_url.rstrip('/')}/search?{params}"
     req = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -105,13 +110,21 @@ def _evaluate_entry(
     limit = int(top_k) if isinstance(top_k, int) and top_k > 0 else max(20, len(must_include) + 5)
 
     try:
-        payload = _search(base_url, query, mode=search_mode, limit=limit)
+        timeout = 90.0 if mode == "rag" else 60.0
+        payload = _search(base_url, query, mode=search_mode, limit=limit, timeout=timeout)
     except urllib.error.URLError as exc:
         return False, f"request failed: {exc}"
     except Exception as exc:  # noqa: BLE001
         return False, f"error: {exc}"
 
-    paths = _hit_paths(payload)
+    if mode == "rag":
+        answer = (payload.get("answer") or "").strip()
+        if not answer:
+            skipped = payload.get("stages_skipped") or []
+            return False, f"no answer (stages_skipped={skipped})"
+        paths = _hit_paths(payload, include_citations=True)
+    else:
+        paths = _hit_paths(payload)
     missing = [
         rel
         for rel in must_include
@@ -154,9 +167,13 @@ def run(
         return 2
 
     semantic_ready = bool(status.get("semantic_query_ready"))
+    chat_ready = bool(status.get("chat_ready"))
     print(f"Manifest: {manifest_path}")
     print(f"Corpus root: {corpus_root}")
-    print(f"Backend: {base_url} (semantic_query_ready={semantic_ready})")
+    print(
+        f"Backend: {base_url} "
+        f"(semantic_query_ready={semantic_ready}, chat_ready={chat_ready})"
+    )
 
     failures = 0
     skipped = 0
@@ -181,7 +198,7 @@ def run(
         if mode not in modes and not (include_rag and kind == "rag" and mode == "rag"):
             if mode == "rag" and not include_rag:
                 skipped += 1
-                print(f"SKIP  [{mode}] {query!r} (pass --include-rag after #71)")
+                print(f"SKIP  [{mode}] {query!r} (pass --include-rag)")
                 continue
             if mode not in modes:
                 skipped += 1
@@ -196,6 +213,11 @@ def run(
         if mode == "rag" and not include_rag:
             skipped += 1
             print(f"SKIP  [rag] {query!r}")
+            continue
+
+        if mode == "rag" and not chat_ready:
+            skipped += 1
+            print(f"SKIP  [rag] {query!r} (chat_ready=false)")
             continue
 
         ok, msg = _evaluate_entry(
@@ -236,7 +258,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--include-rag",
         action="store_true",
-        help="Also evaluate expected_rag (after RAG/citations ship)",
+        help="Also evaluate expected_rag citations + answer",
     )
     return p.parse_args(argv)
 

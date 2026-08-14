@@ -6,7 +6,7 @@ from capabilities.schema import (
     VectorStoreCapability,
 )
 from capabilities.gpu import detect_gpu, gpu_preferred
-from capabilities.ollama import detect_ollama
+from capabilities.ollama import detect_ollama, find_ollama_binary
 from embeddings.store import vector_store_status
 
 __all__ = [
@@ -18,6 +18,7 @@ __all__ = [
     "build_capabilities",
     "detect_gpu",
     "detect_ollama",
+    "find_ollama_binary",
     "gpu_preferred",
 ]
 

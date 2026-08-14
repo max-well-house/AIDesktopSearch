@@ -6,7 +6,7 @@ Default path: repo `data/index.db` (gitignored). Override with `AIDESKTOP_DB`.
 
 ## Purpose
 
-Store **opt-in folder roots**, **filename metadata**, **document body text (FTS5)**, and **chunk embeddings** so `GET /search` can find files by name/content always, and by meaning when vectors exist (Decision #006 / #007 / #008 / #54–#56 / #62 / #67).
+Store **opt-in folder roots**, **filename metadata**, **document body text (FTS5)**, and **chunk embeddings** so `GET /search` can find files by name/content always, by meaning when vectors exist, and (for question-like queries) ground RAG answers from FTS pages (Decision #006 / #007 / #008 / #54–#56 / #62 / #67 / #71).
 
 ## Privacy (VACUUM vs wipe)
 
@@ -127,4 +127,4 @@ Create / replace / delete / rename under a watched root update `files` rows via 
 
 ## Explicitly not in schema (yet)
 
-Watcher cursors. Generate pipeline (#66), semantic query endpoint (#68), hybrid ranking (#69).
+Watcher cursors. RAG does **not** add tables — it reads `embedding_chunks` / `vec_chunks` for retrieve and `file_pages_fts` for capped source text (#71). Conversation history (#73) is out of scope for 1.1.

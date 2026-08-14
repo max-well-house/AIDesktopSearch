@@ -403,22 +403,22 @@ def _expected_search(files: list[dict]) -> dict[str, dict]:
 
 
 def _expected_rag() -> dict[str, dict]:
-    """RAG control questions — asserted after #71/#72 (wave 3 / #140b)."""
+    """RAG control questions — asserted via eval_search.py --include-rag (#140b)."""
     return {
         "What groceries are on the shopping list?": _expectation(
             ["Documents/Shopping List.txt"],
             mode="rag",
-            note="RAG — deferred until citations ship",
+            note="RAG citations must include this file",
         ),
         "What is Project Phoenix about?": _expectation(
             ["Projects/Phoenix/README.md"],
             mode="rag",
-            note="RAG — deferred until citations ship",
+            note="RAG citations must include this file",
         ),
         "Where did we stay on the Amalfi trip?": _expectation(
             ["Documents/vacation-italy.md"],
             mode="rag",
-            note="RAG — deferred until citations ship",
+            note="RAG citations must include this file",
         ),
     }
 

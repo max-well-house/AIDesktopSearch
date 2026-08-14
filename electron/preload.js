@@ -14,6 +14,18 @@ contextBridge.exposeInMainWorld('api', {
   embeddingsResume: () => ipcRenderer.invoke('api:embeddings-resume'),
   search: (query, limit, mode) =>
     ipcRenderer.invoke('api:search', query, limit, mode),
+  getOllamaSetup: () => ipcRenderer.invoke('api:ollama-setup'),
+  startOllamaPull: () => ipcRenderer.invoke('api:ollama-pull'),
+  getOllamaPullStatus: () => ipcRenderer.invoke('api:ollama-pull-status'),
+  launchOllamaInstaller: () => ipcRenderer.invoke('ollama:launch-installer'),
+  getOllamaInstallStatus: () => ipcRenderer.invoke('ollama:install-status'),
+  startOllama: (binaryPath) => ipcRenderer.invoke('ollama:start', binaryPath),
+  onOllamaInstallProgress: (callback) => {
+    const handler = (_event, payload) => callback(payload)
+    ipcRenderer.on('ollama:install-progress', handler)
+    return () =>
+      ipcRenderer.removeListener('ollama:install-progress', handler)
+  },
   openPath: (filePath) => ipcRenderer.invoke('api:open-path', filePath),
   pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
   getOpenAtLogin: () => ipcRenderer.invoke('prefs:get-open-at-login'),

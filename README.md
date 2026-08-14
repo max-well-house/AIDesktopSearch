@@ -69,11 +69,13 @@ Odd layouts: set `AIDESKTOP_ROOT` to the repo root so Electron can find `.venv` 
 
 Sanity check: http://127.0.0.1:8000/health — JSON with `status`, `version`, `timestamp`, and `capabilities`. API docs: http://127.0.0.1:8000/docs
 
-### Optional: Ollama (local models / embeddings)
+### Optional: Ollama (local models / embeddings / answers)
 
-Ollama is a **separate** Windows app — not installed into this repo, and never parented under Electron. Detection already lives in `GET /health` + System Status (#95). Install it on the machine so Phase 7 embedding work (#66+) and later RAG (#70) have a local runner.
+Ollama is a **separate** Windows app — not installed into this repo, and never parented under Electron. Detection lives in `GET /health` + Settings.
 
-**Install (pick one; run from any folder — not the repo):**
+**In the app (primary):** Settings → **Local AI** — install the official engine, start it if needed, and download `nomic-embed-text` + `llama3.2:3b` with progress. No terminal required. Footer **Semantic** / **AI** lights turn ready when models and index allow.
+
+**Developers / fallback** (pick one; run from any folder — not the repo):
 
 ```powershell
 # Official installer script
@@ -94,7 +96,7 @@ curl.exe http://127.0.0.1:11434/api/version
 
 Expect JSON with a `version`. If connection fails, start **Ollama** from the Start menu / tray and retry.
 
-**In the app:** Settings → **Details** → **Ollama: Available** (with version). Footer **Semantic Search** shows Available when vectors exist **and** the embed model can answer query embeds (`semantic_query_ready`). **AI** stays off until chat/RAG (#70).
+**In the app:** Settings → **Local AI** for guided setup; **Details → Check** for lab status (Ollama version, embedding/chat models). Footer **Semantic Search** is Available when vectors exist **and** the embed model can answer query embeds (`semantic_query_ready`). **AI** is ready when `chat_ready` (default `llama3.2:3b` pulled).
 
 **Vector store (#67):** after `pip install -r backend/requirements.txt`, Settings → **Details** → **Check** should show **Vector store: Available (sqlite-vec …)**. With at least one indexed folder/file, **Verify vector store** runs a throwaway k-NN round-trip (no rows left behind). Classic search still works if the extension fails to load.
 

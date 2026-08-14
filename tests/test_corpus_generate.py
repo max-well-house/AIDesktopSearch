@@ -48,6 +48,7 @@ def test_generate_writes_structured_expectations(tmp_path: Path):
     assert rag["What groceries are on the shopping list?"]["must_include"] == [
         "Documents/Shopping List.txt"
     ]
+    assert rag["What groceries are on the shopping list?"]["mode"] == "rag"
 
     again = corpus_gen.generate(out, seed=42, clean=True)
     assert [f["path"] for f in again["files"]] == [f["path"] for f in manifest["files"]]

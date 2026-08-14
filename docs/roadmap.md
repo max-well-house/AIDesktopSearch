@@ -242,7 +242,7 @@ Same product as 1.0: local files, search-first, AI optional.
 
 RAG answers + citations; guided Ollama setup (no terminal).
 
-- **Must-ship:** #70, **#71 RAG** + **#72 citations** (done — launcher answers; 3B list-completeness → #147 / #99), #133, #75, **#140** corpus eval pack
+- **Must-ship:** #70, **#71 RAG** + **#72 citations** (done), **#133 guided Ollama** (done — Settings Local AI), **#75** architecture docs, **#140** corpus eval pack (classic/semantic/RAG `--include-rag`)
 - **Stretch:** #73 conversation history, #74 better prompts, #99 chat model pick (after core RAG; use Charizard.pdf list-extract as a larger-model check), **#147** RAG faithfulness eval + retrieve calibration (after #140b)
 
 ### Version 1.2.0 — Images

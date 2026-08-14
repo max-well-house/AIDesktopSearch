@@ -74,6 +74,11 @@ def model_available(
     return found
 
 
+def clear_model_cache() -> None:
+    """Drop /api/tags cache after a model pull (#133)."""
+    _model_cache.clear()
+
+
 def embed_texts(
     texts: Sequence[str],
     *,

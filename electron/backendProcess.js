@@ -15,6 +15,8 @@ const INDEX_EMBEDDINGS_BACKFILL_URL = `http://${HOST}:${PORT}/index/embeddings/b
 const INDEX_EMBEDDINGS_PAUSE_URL = `http://${HOST}:${PORT}/index/embeddings/pause`
 const INDEX_EMBEDDINGS_RESUME_URL = `http://${HOST}:${PORT}/index/embeddings/resume`
 const SEARCH_URL = `http://${HOST}:${PORT}/search`
+const OLLAMA_SETUP_URL = `http://${HOST}:${PORT}/ollama/setup`
+const OLLAMA_PULL_URL = `http://${HOST}:${PORT}/ollama/models/pull`
 const SPAWN_TIMEOUT_MS = 15000
 const POLL_INTERVAL_MS = 250
 // /health may wait ~2s for an Ollama probe; keep headroom above that.
@@ -128,12 +130,32 @@ async function postEmbeddingsResume(timeoutMs = 10000) {
   )
 }
 
-async function fetchSearch(query, limit = 50, mode = 'classic', timeoutMs = 15000) {
+async function fetchSearch(query, limit = 50, mode = 'classic', timeoutMs = 90000) {
   const params = new URLSearchParams()
   params.set('q', query == null ? '' : String(query))
   if (limit != null) params.set('limit', String(limit))
   if (mode) params.set('mode', String(mode))
   return fetchJson(`${SEARCH_URL}?${params.toString()}`, {}, timeoutMs)
+}
+
+async function fetchOllamaSetup(timeoutMs = 8000) {
+  return fetchJson(OLLAMA_SETUP_URL, {}, timeoutMs)
+}
+
+async function postOllamaPull(timeoutMs = 15000) {
+  return fetchJson(
+    OLLAMA_PULL_URL,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    },
+    timeoutMs,
+  )
+}
+
+async function fetchOllamaPull(timeoutMs = 8000) {
+  return fetchJson(OLLAMA_PULL_URL, {}, timeoutMs)
 }
 
 /** @type {{ mode: 'idle' | 'attached' | 'owned' | 'missing' | 'failed', child: import('node:child_process').ChildProcess | null, error: string | null }} */
@@ -395,6 +417,9 @@ module.exports = {
   postEmbeddingsPause,
   postEmbeddingsResume,
   fetchSearch,
+  fetchOllamaSetup,
+  postOllamaPull,
+  fetchOllamaPull,
   ensureBackend,
   stopBackend,
   waitForChildExit,

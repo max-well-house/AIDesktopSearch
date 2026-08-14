@@ -35,8 +35,9 @@ Settings → Details remains the place for full diagnostics.
 1. Type in the launcher — results appear as you type.
 2. **Classic** search matches filenames and indexed text (TXT, Markdown, DOCX, PDF). No Ollama required.
 3. **Semantic** (meaning) search runs when vectors exist and Ollama can embed the query. Hybrid routing prefers classic for filename-like queries and escalates/merges when helpful.
-4. Arrow keys move the selection; **Enter** opens the selected file in the OS default app.
-5. PDF hits may show a page number; the app does not jump the PDF reader to that page yet.
+4. **Questions** (e.g. “what groceries are on the list?”) can show an inline **answer** with **Sources** you can open — local RAG, only from your indexed files. Filename lookups stay file-only.
+5. Arrow keys move the selection; **Enter** opens the selected file (or citation) in the OS default app.
+6. PDF hits may show a page number; the app does not jump the PDF reader to that page yet.
 
 Clear the field with the search clear control or Escape (dismiss).
 
@@ -48,6 +49,7 @@ Open via the top-right **AppMark** (tooltip: Settings).
 |------|------------------|
 | Preferences | Start with Windows; Prefer semantic (footer); Launcher shortcut change/reset |
 | Indexed folders | Add / rescan / remove opt-in roots only — nothing is indexed until you choose it. Content search covers TXT, Markdown, DOCX, PDF; other files are filename-only; hidden / junk dirs are skipped |
+| Local AI | Install/start Ollama and download default models (no terminal). Skip anytime — classic search still works |
 | Corpus status | Short Index / Search summary and last saved / live watching |
 | Auto-watch | Per-root toggle: watch for changes vs scan-only |
 | Pause / Resume | Shown while the embedding queue is active (or paused) |
@@ -57,14 +59,14 @@ Open via the top-right **AppMark** (tooltip: Settings).
 
 ## Footer lights
 
-| Light | Meaning in v1.0 |
-|-------|------------------|
+| Light | Meaning |
+|-------|---------|
 | **Semantic** | Green when meaning search is ready; yellow while preferred but not ready / embedding; off if unavailable |
-| **AI** | Stays offline / caution until **v1.1** local RAG answers — not a chat product in v1.0 |
+| **AI** | Ready when Ollama is up and the default chat model (`llama3.2:3b`) is pulled — question-like queries can answer with citations |
 
-## What “AI” means today
+## What “AI” means
 
-- **v1.0:** local classic + semantic **search** (optional Ollama for embeddings).
-- **Not in v1.0:** chat answers, RAG summaries, or cloud LLMs.
+- Local classic + semantic **search**, plus **question answers** from your indexed files (RAG) when Ollama and the chat model are ready.
+- No cloud LLMs. No separate chatbot window. Skip Local AI setup and classic search still works.
 
-See [release-notes.md](./release-notes.md) for known limitations and the v1.1 roadmap.
+See [install.md](./install.md) for guided Ollama setup and [release-notes.md](./release-notes.md) for known limitations.

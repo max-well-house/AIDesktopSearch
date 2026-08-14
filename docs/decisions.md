@@ -68,7 +68,7 @@ Accepted
 
 ## Implementation status (v0.7)
 
-Hybrid live in `backend/search/routing.py` (#69): `mode=auto|hybrid` merges classic + semantic; filename-like queries stay classic-only; LLM still skipped (v0.8).
+Hybrid live in `backend/search/routing.py` (#69 / #71): `mode=auto|hybrid` merges classic + semantic; filename-like queries stay classic-only; question-like queries run RAG when the chat model is ready.
 
 ---
 

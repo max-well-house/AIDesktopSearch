@@ -73,7 +73,7 @@ Simple local API for the desktop app backend
 In repo now:
 
 - `backend/main.py` with `GET /health` (and `GET /` shim) — `status`, `version`, `timestamp`, `capabilities`
-- `backend/capabilities/` — Ollama + NVIDIA-first GPU probes + extensible schema (models.chat stub until #70)
+- `backend/capabilities/` — Ollama + NVIDIA-first GPU probes + extensible schema (`models.chat` / `models.embedding` from `/api/tags`)
 - Deps: `backend/requirements.txt` (`fastapi`, `uvicorn`, `httpx`, `pydantic`)
 - Dev server: `python -m uvicorn main:app --reload` from `backend/` (use project `.venv`)
 - Default URL: `http://127.0.0.1:8000/health`
@@ -97,7 +97,7 @@ In repo now (#39):
 - `#115` — Footer Indexed value appends short locale date from `last_indexed_at` when known
 - `#40` — System Status lists corpus roots; add (pick + scan), rescan, remove (`DELETE /index/roots/{id}` + `VACUUM`); whole-PC indexing out of scope for defaults
 - `#42` — `GET /search?q=` classic case-insensitive filename substring (Electron `api.search`)
-- `#98` — classic-first routing stub (`backend/search/routing.py`); response includes `mode` + `stages_skipped`; semantic/LLM hooks unused
+- `#98` / `#69` / `#71` — classic-first routing (`backend/search/routing.py`); response includes `mode` + `stages_skipped`; question-like queries attach RAG `answer` + `citations` when chat is ready
 - `#43` — Launcher results slot lists hits from `api.search` (no-match / error)
 - `#44` — Enter/click opens via Electron `shell.openPath` (`api.openPath`); missing path → error, launcher stays
 - `#47` — Schema documented in `docs/schema.md`; forensic index wipe → #114 (v1.0)
@@ -152,11 +152,13 @@ Installed via `backend/requirements.txt` (`python-docx`). Implementation: `backe
 
 Why?
 
-Local models (embeddings in v0.7; chat/RAG in v0.8)
+Local models (embeddings + chat/RAG)
 
 Separate process; prefer GPU on the primary machine. Never installed into the repo or parented under Electron.
 
-Detected via `/health` (`available` / `unavailable` / `not_installed`). Missing Ollama never crashes the API. Install/docs for local dev: README **Optional: Ollama** (#65). Chat prompt wiring remains #70.
+Detected via `/health` (`available` / `unavailable` / `not_installed`). Missing Ollama never crashes the API. **In-app guided setup** (#133): Settings → Local AI launches the official Windows installer and pulls `nomic-embed-text` + `llama3.2:3b` with progress. Terminal / winget = advanced fallback ([install.md](./install.md), [research-ollama-setup.md](./research-ollama-setup.md)).
+
+Chat: `backend/llm/client.py` (`POST /api/chat`, default `llama3.2:3b`). RAG: `backend/llm/rag.py`. Model pull: `backend/llm/pull.py` (`POST /ollama/models/pull`).
 
 ---
 
@@ -164,7 +166,7 @@ Detected via `/health` (`available` / `unavailable` / `not_installed`). Missing 
 
 Meaning search over chunk vectors. Classic FTS stays first (Decision #002). Local embed models preferred; cloud optional/explicit (Decision #003).
 
-Research: `docs/research-embeddings.md` (#63). Generate/store/search → #66–#68; hybrid → #69.
+Research: `docs/research-embeddings.md` (#63). Generate/store/search shipped (#66–#68); hybrid (#69). Query-time embed still needs live Ollama + `nomic-embed-text`.
 
 ---
 

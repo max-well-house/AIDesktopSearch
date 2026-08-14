@@ -36,9 +36,9 @@ The app is **three cooperating processes** (plus optional Ollama):
 | Process | How it starts | Role |
 |---------|---------------|------|
 | Electron main | `npm run dev` / `npm start` / packaged `.exe` | Window, IPC, `net.fetch`, FastAPI lifecycle |
-| React renderer | Vite (dev) or `frontend/dist` (start / package) | System Status UI (Material UI) |
-| FastAPI (uvicorn) | Electron attaches if healthy, else spawns from `.venv` | `GET /health` + future API |
-| Ollama (optional) | User / OS; never required | Local models when present |
+| React renderer | Vite (dev) or `frontend/dist` (start / package) | Launcher + Settings (Material UI) |
+| FastAPI (uvicorn) | Electron attaches if healthy, else spawns from `.venv` | Index, search, RAG, Ollama setup |
+| Ollama (optional) | User / OS / Settings Local AI; never required | Embed + chat models when present |
 
 ```
 One command:  Electron → (attach or spawn uvicorn :8000) → React UI
@@ -50,7 +50,7 @@ Lifecycle rules (`electron/backendProcess.js`):
 - Probe `/health` on ready. Healthy → **attach** (do not kill on quit).
 - Otherwise spawn `python -m uvicorn main:app` from repo `.venv` (**no `--reload`** for owned children).
 - On quit, stop **only** a process Electron spawned (Windows: `taskkill /t`).
-- Missing `.venv` or spawn failure: open the UI anyway; System Status stays offline. Never require Ollama.
+- Missing `.venv` or spawn failure: open the UI anyway; Settings stays offline. Never require Ollama.
 
 Override project root with `AIDESKTOP_ROOT` when the working directory is unusual.
 
@@ -222,7 +222,9 @@ Live in `backend/search/routing.py` (#69 / audit follow-ups 2026-07-28):
 
 - `*.ext` (and empty) → classic-only when classic hits; **empty classic escalates** to semantic when vectors + query embedder are ready.
 - Short concepts / phrases (`pokemon`, `fire dragon`, NL intent words) → **hybrid** (classic first, semantic fills; cosine distance ≤ `SEMANTIC_MAX_DISTANCE`, always keep nearest).
-- Soft-fail to classic if Ollama cannot embed the query. LLM still v1.1.
+- Soft-fail to classic if Ollama cannot embed the query.
+- Question-like queries (`?` or leading what/how/summarize/…) also run RAG when the chat model is ready (#71 / #72).
+- Filename-like queries never call the LLM.
 - **Generate is automatic (#124):** content sync / watch enqueues embeddings; **Pause** is the escape hatch. `POST /index/embeddings/backfill` remains for recovery.
 
 ```
@@ -231,15 +233,15 @@ Question comes in
        v
 Classic filename / keyword
        |
-hits + filename-like? --> Return classic
+hits + filename-like? --> Return classic (no RAG)
        |
 else (or classic empty)
        v
 Semantic (query embed + k-NN) when ready
        |
-Need reasoning? (later)
+question-like + chat ready?
        v
-Ask LLM (with citations)
+RAG: retrieve → cap → prompt → answer + citations
 ```
 
 ---
@@ -252,7 +254,7 @@ Still accurate. `/health` already reports Ollama so the UI can degrade; search m
 |------|------|----------------|
 | Classic only | Ollama unavailable / RAM tight / AI off / no vectors | Filename + keyword search |
 | Classic + semantic | Vectors ready **and** query embedder (Ollama + `nomic-embed-text`) up | Meaning search without chat LLM; soft-falls to classic if query embed fails |
-| Full RAG | Ollama healthy + user asks | Answers with citations |
+| Full RAG | Ollama healthy + default chat model pulled + user asks a question | Inline answer + openable citations |
 
 Degrade cleanly. Never crash because AI is missing. Embeddings notes: [research-embeddings.md](./research-embeddings.md) (#63). Vector store: [research-vector-databases.md](./research-vector-databases.md) (#64 / Decision #008 — sqlite-vec).
 
@@ -281,7 +283,7 @@ See Decision #003.
 
 Electron (shell + gatekeeper — window, IPC, packaging, Alt+Space toggle, Escape dismiss, system tray)
 
-React + Material UI (System Status via Vite + IPC)
+React + Material UI (launcher + Settings via Vite + IPC)
 
 ## Backend
 
@@ -329,10 +331,54 @@ File → extract_for_path (by extension) → file_content + file_pages_fts → c
 - Re-parse when `files.mtime` ≠ `file_content.mtime_at_parse`.
 - Scan runs content work in a worker thread so `/health` and `/search` stay responsive during index (#58).
 - **v0.6.0 shipped:** TXT / Markdown / DOCX (#60 / #61 / #59) on the shared registry (Decision #007).
-- **Still later:** embeddings/chunking (v0.7), background pauseable content queue / Ollama-aware throttling.
+- **v0.7.0 shipped:** embeddings / sqlite-vec / hybrid search (#66–#69).
+- **v1.1 shipped:** local chat + RAG citations (#70–#72); guided Ollama setup (#133).
 
 Details: [research-pdf-libraries.md](./research-pdf-libraries.md). Schema: [schema.md](./schema.md).
 
-Ollama (optional; detected via `/health`, never required for classic path). Local install/docs: README **Optional: Ollama** (#65). Chat wiring → #70.
+---
 
-sqlite-vec (planned — Decision #008; store in #67)
+## Local AI / RAG (v1.1)
+
+Ollama stays a **separate** optional process — never bundled, never parented under Electron. Classic search never requires it (Decision #003).
+
+### Models
+
+| Model | Role |
+|-------|------|
+| `nomic-embed-text` | Chunk + query embeddings (semantic) |
+| `llama3.2:3b` | Default chat for RAG (fits Decision #003 VRAM bar) |
+
+GPU is preferred when `gpu.available`; we do not pin a vendor. Chat model pick among installed tags is #99 (stretch).
+
+### Retrieve → cap → generate
+
+```
+Question-like query
+  → embed query (nomic-embed-text)
+  → sqlite-vec k-NN (reuse semantic retrieve)
+  → keep nearest files (top-3, distance ceiling + slack vs best)
+  → load FTS page text (`file_pages_fts`), compact, cap (~4k chars total)
+  → system + user prompt (answer only from numbered Sources)
+  → POST Ollama /api/chat (llama3.2:3b, low temperature)
+  → launcher: Answer + openable citation rows
+```
+
+Code: `backend/llm/rag.py` (`retrieve_context` → `run_rag`). Routing: `backend/search/routing.py` (`is_question_like` → `run_llm`). Soft-fail: missing Ollama / model / sources → `stages_skipped` includes `llm`; classic/semantic hits still return.
+
+Citations are a subset of search-hit fields (`path`, `name`, optional `page` when the excerpt is a single page). Enter/click uses existing `shell.openPath`.
+
+### Guided setup (#133)
+
+Settings → **Local AI** (not the launcher — Decision #004):
+
+1. `not_installed` → download/open official `OllamaSetup.exe` (Windows UAC). Electron never silent-elevates.
+2. `unavailable` → **Start Ollama** (spawn `ollama serve` detached, or open the app exe).
+3. API up, models missing → in-app `POST /api/pull` for `nomic-embed-text` then `llama3.2:3b` with progress (`GET/POST /ollama/models/pull`). Pending embeddings enqueue automatically so `semantic_query_ready` can turn on without a rescan or a shell.
+4. Decline/fail → classic search keeps working; copy explains what’s missing.
+
+Terminal / winget / `install.ps1` remain **advanced** fallbacks in [install.md](./install.md). Spike notes: [research-ollama-setup.md](./research-ollama-setup.md).
+
+Ollama (optional; detected via `/health`, never required for classic path). Local install: Settings **Local AI**, or README **Optional: Ollama**.
+
+sqlite-vec (Decision #008; store in #67) — same `index.db` as FTS.
