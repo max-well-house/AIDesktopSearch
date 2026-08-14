@@ -186,8 +186,9 @@ def test_semantic_and_llm_hooks_not_called_on_classic(seeded_index, monkeypatch)
     assert len(payload["results"]) >= 1
 
 
-def test_stub_llm_returns_none():
-    assert run_llm("anything") is None
+def test_run_llm_soft_fails_without_setup(temp_db):
+    # No chat model / vectors → None (Decision #003 soft-fail).
+    assert run_llm("What is on the list?") is None
 
 
 def test_get_search_reports_mode(seeded_index):
@@ -200,6 +201,8 @@ def test_get_search_reports_mode(seeded_index):
     assert body["mode"] == "classic"
     assert body["stages_skipped"] == ["semantic", "llm"]
     assert body["count"] >= 2
+    assert body.get("answer") is None
+    assert body.get("citations") == []
 
 
 def test_auto_hybrid_merges(seeded_index, monkeypatch):

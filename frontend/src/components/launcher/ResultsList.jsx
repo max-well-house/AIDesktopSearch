@@ -11,11 +11,15 @@ export function resultOptionId(index) {
  * Flat Spotlight-style filename hits (#43 / #44 / #83).
  * Click or Enter (from SearchBar) opens via parent onActivate.
  * Page caption only for PDF content hits (#57 / #62).
+ * Also used for RAG citation rows (#72).
  */
 export default function ResultsList({
   hits,
   selectedIndex = 0,
   onActivate,
+  listId = 'search-results',
+  ariaLabel = 'Search results',
+  idPrefix = 'search-result',
 }) {
   const selectedRef = useRef(null)
 
@@ -31,9 +35,9 @@ export default function ResultsList({
   return (
     <Box
       component="ul"
-      id="search-results"
+      id={listId}
       role="listbox"
-      aria-label="Search results"
+      aria-label={ariaLabel}
       sx={{
         listStyle: 'none',
         m: 0,
@@ -45,11 +49,16 @@ export default function ResultsList({
     >
       {hits.map((hit, index) => {
         const selected = index === selectedIndex
+        const optionId =
+          idPrefix === 'search-result'
+            ? resultOptionId(index)
+            : `${idPrefix}-${index}`
+        const isCitation = hit.match === 'citation'
         return (
           <Box
             component="li"
-            key={hit.id ?? hit.path}
-            id={resultOptionId(index)}
+            key={`${hit.match || 'hit'}-${hit.id ?? hit.path}-${index}`}
+            id={optionId}
             ref={selected ? selectedRef : undefined}
             role="option"
             aria-selected={selected}
@@ -81,7 +90,7 @@ export default function ResultsList({
                 whiteSpace: 'nowrap',
               }}
             >
-              {hit.name}
+              {isCitation ? `↗ ${hit.name}` : hit.name}
             </Typography>
             <Typography
               variant="caption"

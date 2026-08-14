@@ -10,6 +10,7 @@ from capabilities.schema import HealthResponse
 from db import init_db
 from indexer import delete_root, index_status, scan_and_save, set_root_auto_watch, wipe_index_database
 from indexer.schemas import (
+    CitationHit,
     DeleteRootResponse,
     EmbeddingBackfillResponse,
     EmbeddingControlResponse,
@@ -297,18 +298,24 @@ async def get_search(
         description="classic | semantic | auto | hybrid",
     ),
 ):
-    """Routed search — classic / semantic / hybrid (#68 / #69)."""
+    """Routed search — classic / semantic / hybrid / RAG (#68 / #69 / #71 / #72)."""
     allowed = {"classic", "semantic", "auto", "hybrid"}
     resolved = (mode or "classic").strip().lower()
     if resolved not in allowed:
         resolved = "classic"
-    payload = execute_search(q, limit=limit, mode=resolved)  # type: ignore[arg-type]
+    # RAG may call Ollama — keep the event loop free.
+    payload = await asyncio.to_thread(
+        execute_search, q, limit=limit, mode=resolved  # type: ignore[arg-type]
+    )
+    citations_raw = payload.get("citations") or []
     return SearchResponse(
         query=payload["query"],
         count=payload["count"],
         results=[SearchHit(**hit) for hit in payload["results"]],
         mode=payload["mode"],
         stages_skipped=payload["stages_skipped"],
+        answer=payload.get("answer"),
+        citations=[CitationHit(**c) for c in citations_raw],
     )
 
 

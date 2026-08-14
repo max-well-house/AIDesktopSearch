@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import SearchBar from './SearchBar'
 import MosaicCanvas from './MosaicCanvas'
 import EmptyState from './EmptyState'
+import AnswerBlock, { citationOptionId } from './AnswerBlock'
 import ResultsList, { resultOptionId } from './ResultsList'
 import Footer from './Footer'
 import StatusBanner from './StatusBanner'
@@ -16,8 +17,45 @@ import appConfig from '@app-config'
 import { DEFAULT_LAUNCHER_SHORTCUT_LABEL } from '../../shortcutAccelerator'
 
 const SEARCH_DEBOUNCE_MS = 200
+/** Longer debounce for question-like queries — RAG calls Ollama (#71). */
+const RAG_SEARCH_DEBOUNCE_MS = 450
 /** Light status poll while a query is open — refresh hits when the index fingerprint changes (v0.4). */
 const INDEX_POLL_MS = 1500
+
+const _QUESTION_WORDS = new Set([
+  'what',
+  'how',
+  'why',
+  'when',
+  'where',
+  'who',
+  'which',
+  'whom',
+  'whose',
+  'summarize',
+  'explain',
+  'describe',
+  'compare',
+  'find',
+  'show',
+  'list',
+  'tell',
+  'bring',
+  'related',
+  'about',
+])
+
+function isQuestionLike(query) {
+  const q = (query || '').trim()
+  if (!q) return false
+  if (q.endsWith('?')) return true
+  const first = q.split(/\s+/)[0]?.toLowerCase().replace(/[?.,!;:]+$/g, '') || ''
+  return _QUESTION_WORDS.has(first)
+}
+
+function searchDebounceMs(query) {
+  return isQuestionLike(query) ? RAG_SEARCH_DEBOUNCE_MS : SEARCH_DEBOUNCE_MS
+}
 
 /** Footer Indexed value: `N files` or `N files (7/23/2026)` when last_indexed_at is known (#115). */
 function formatIndexedLabel(count, lastIndexedAt) {
@@ -45,6 +83,7 @@ function indexFingerprint(data) {
 export default function LauncherWindow({ onOpenSettings, settingsOpen = false }) {
   const inputRef = useRef(null)
   const hitsRef = useRef([])
+  const citationsRef = useRef([])
   const selectedIndexRef = useRef(0)
   const indexFpRef = useRef('')
   const preferSemanticRef = useRef(true)
@@ -65,6 +104,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
   const [preferSemantic, setPreferSemantic] = useState(true)
   const [indexSnapshot, setIndexSnapshot] = useState(null)
   const [hits, setHits] = useState([])
+  const [answer, setAnswer] = useState(null)
+  const [citations, setCitations] = useState([])
   const [status, setStatus] = useState('idle')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [launcherShortcut, setLauncherShortcut] = useState(DEFAULT_LAUNCHER_SHORTCUT_LABEL)
@@ -78,9 +119,15 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     (indexSnapshot.root_count ?? indexSnapshot.roots?.length ?? 0) === 0
 
   hitsRef.current = hits
+  citationsRef.current = citations
   selectedIndexRef.current = selectedIndex
   preferSemanticRef.current = preferSemantic
   settingsOpenRef.current = settingsOpen
+
+  const navItems = answer
+    ? [...citations]
+    : [...citations, ...hits]
+  const citationCount = citations.length
 
   function showBanner(id, message, tone = 'error') {
     if (!message) return
@@ -142,7 +189,7 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
       return {
         value: 'Ready',
         tone: 'on',
-        title: 'Local chat model ready (llama3.2:3b) — answers ship with RAG in v1.1',
+        title: 'Local AI ready — ask a question for an answered reply with sources',
       }
     }
     return {
@@ -192,6 +239,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     if (!window.api?.search) {
       if (isCancelled?.()) return
       setHits([])
+      setAnswer(null)
+      setCitations([])
       setStatus('error')
       clearBannerDismissal('search-error')
       showBanner('search-error', 'Search unavailable — backend did not respond.', 'error')
@@ -201,6 +250,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     if (isCancelled?.()) return
     if (!result.ok) {
       setHits([])
+      setAnswer(null)
+      setCitations([])
       setStatus('error')
       setSelectedIndex(0)
       clearBannerDismissal('search-error')
@@ -214,14 +265,26 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     clearBannerDismissal('search-error')
     setBanner((prev) => (prev?.id === 'search-error' ? null : prev))
     const next = result.data?.results ?? []
+    const nextAnswer = result.data?.answer ?? null
+    const nextCitations = result.data?.citations ?? []
+    const navLen = nextCitations.length + next.length
     if (resetSelection) {
       setHits(next)
+      setAnswer(nextAnswer)
+      setCitations(nextCitations)
       setSelectedIndex(0)
     } else {
-      const prevPath = hitsRef.current[selectedIndexRef.current]?.path
-      const keep = prevPath ? next.findIndex((h) => h.path === prevPath) : -1
+      const prevNav = [...citationsRef.current, ...hitsRef.current]
+      const prevPath = prevNav[selectedIndexRef.current]?.path
+      const nav = [...nextCitations, ...next]
+      const keep = prevPath ? nav.findIndex((h) => h.path === prevPath) : -1
       setHits(next)
+      setAnswer(nextAnswer)
+      setCitations(nextCitations)
       setSelectedIndex(keep >= 0 ? keep : 0)
+    }
+    if (navLen === 0 && !nextAnswer) {
+      setSelectedIndex(0)
     }
     setStatus('ready')
   }
@@ -319,6 +382,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     const q = query.trim()
     if (!q) {
       setHits([])
+      setAnswer(null)
+      setCitations([])
       setStatus('idle')
       setSelectedIndex(0)
       return undefined
@@ -332,7 +397,7 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
         resetSelection: true,
         isCancelled: () => cancelled,
       })
-    }, SEARCH_DEBOUNCE_MS)
+    }, searchDebounceMs(q))
 
     return () => {
       cancelled = true
@@ -380,6 +445,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
         setQuery('')
         setSearchKey((key) => key + 1)
         setHits([])
+        setAnswer(null)
+        setCitations([])
         setStatus('idle')
         setSelectedIndex(0)
       })
@@ -430,6 +497,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
       setQuery('')
       setSearchKey((key) => key + 1)
       setHits([])
+      setAnswer(null)
+      setCitations([])
       setStatus('idle')
       setSelectedIndex(0)
     })
@@ -441,16 +510,16 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
   }
 
   function handleSearchKeyDown(event) {
-    if (isIdle || hits.length === 0) return
+    if (isIdle || navItems.length === 0) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setSelectedIndex((i) => (i + 1) % hits.length)
+      setSelectedIndex((i) => (i + 1) % navItems.length)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setSelectedIndex((i) => (i - 1 + hits.length) % hits.length)
+      setSelectedIndex((i) => (i - 1 + navItems.length) % navItems.length)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const hit = hits[selectedIndex]
+      const hit = navItems[selectedIndex]
       if (hit) void openHit(hit, selectedIndex)
     }
   }
@@ -491,25 +560,59 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
         Search unavailable
       </Typography>
     )
-  } else if (status === 'loading' && hits.length === 0) {
+  } else if (status === 'loading' && hits.length === 0 && !answer) {
     resultsBody = (
       <Typography variant="body2" sx={{ color: colors.textSecondary, pt: 1, px: 0.5 }}>
-        Searching…
+        {isQuestionLike(query) ? 'Thinking…' : 'Searching…'}
       </Typography>
     )
-  } else if (status === 'ready' && hits.length === 0) {
+  } else if (status === 'ready' && hits.length === 0 && !answer && citations.length === 0) {
     resultsBody = (
       <Typography variant="body2" sx={{ color: colors.textSecondary, pt: 1, px: 0.5 }}>
         No files match “{query.trim()}”
       </Typography>
     )
-  } else if (hits.length > 0) {
+  } else if (answer || citations.length > 0 || hits.length > 0) {
+    const citationSelected =
+      selectedIndex < citationCount ? selectedIndex : -1
+    const fileSelected =
+      selectedIndex >= citationCount ? selectedIndex - citationCount : -1
+    // With an inline answer, Sources are the openable rows — skip a duplicate Files dump.
+    const showFiles = hits.length > 0 && !answer
     resultsBody = (
-      <ResultsList
-        hits={hits}
-        selectedIndex={selectedIndex}
-        onActivate={openHit}
-      />
+      <>
+        <AnswerBlock
+          answer={answer}
+          citations={citations}
+          selectedIndex={citationSelected}
+          onActivate={(hit, index) => void openHit(hit, index)}
+        />
+        {showFiles ? (
+          <>
+            {citations.length > 0 ? (
+              <Typography
+                variant="caption"
+                sx={{
+                  color: colors.textSecondary,
+                  display: 'block',
+                  px: 0.5,
+                  mb: 0.5,
+                  fontWeight: 600,
+                }}
+              >
+                Files
+              </Typography>
+            ) : null}
+            <ResultsList
+              hits={hits}
+              selectedIndex={fileSelected}
+              onActivate={(hit, index) =>
+                void openHit(hit, citationCount + index)
+              }
+            />
+          </>
+        ) : null}
+      </>
     )
   }
 
@@ -557,7 +660,11 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
               onClear={() => setQuery('')}
               onKeyDown={handleSearchKeyDown}
               activeDescendantId={
-                hits.length > 0 ? resultOptionId(selectedIndex) : undefined
+                navItems.length > 0
+                  ? selectedIndex < citationCount
+                    ? citationOptionId(selectedIndex)
+                    : resultOptionId(selectedIndex - citationCount)
+                  : undefined
               }
             />
           </Box>

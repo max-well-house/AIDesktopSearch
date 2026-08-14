@@ -14,7 +14,7 @@ const DEFAULT_STATUS = [
     label: 'AI',
     value: 'Offline',
     tone: 'degraded',
-    title: 'Local AI answers ship in v1.1',
+    title: 'Local AI needs Ollama and a chat model (llama3.2:3b)',
   },
 ]
 

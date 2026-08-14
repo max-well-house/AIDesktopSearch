@@ -134,9 +134,22 @@ class SearchHit(BaseModel):
     distance: float | None = None
 
 
+class CitationHit(BaseModel):
+    """Openable RAG source (#72) — subset of SearchHit fields."""
+
+    id: int
+    path: str
+    name: str
+    extension: str | None = None
+    page: int | None = None
+    match: str = "citation"
+
+
 class SearchResponse(BaseModel):
     query: str
     count: int
     results: list[SearchHit] = Field(default_factory=list)
     mode: str = "classic"
     stages_skipped: list[str] = Field(default_factory=lambda: ["semantic", "llm"])
+    answer: str | None = None
+    citations: list[CitationHit] = Field(default_factory=list)

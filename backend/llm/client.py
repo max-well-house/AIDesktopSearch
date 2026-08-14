@@ -36,6 +36,7 @@ def chat(
     system: str | None = None,
     base_url: str = OLLAMA_BASE_URL,
     timeout: float = CHAT_TIMEOUT_SECONDS,
+    temperature: float | None = None,
 ) -> str:
     """
     Send a single-turn prompt to a local Ollama chat model.
@@ -53,11 +54,13 @@ def chat(
     messages.append({"role": "user", "content": text})
 
     url = f"{base_url.rstrip('/')}/api/chat"
-    payload = {
+    payload: dict = {
         "model": model,
         "messages": messages,
         "stream": False,
     }
+    if temperature is not None:
+        payload["options"] = {"temperature": float(temperature)}
     try:
         with httpx.Client(timeout=timeout) as client:
             response = client.post(url, json=payload)
@@ -83,6 +86,7 @@ def chat_messages(
     model: str = DEFAULT_CHAT_MODEL,
     base_url: str = OLLAMA_BASE_URL,
     timeout: float = CHAT_TIMEOUT_SECONDS,
+    temperature: float | None = None,
 ) -> str:
     """Multi-message chat (for RAG in #71). Same error contract as ``chat``."""
     cleaned = [m for m in messages if isinstance(m, dict) and m.get("content")]
@@ -90,11 +94,13 @@ def chat_messages(
         raise ChatClientError("chat_messages requires at least one message")
 
     url = f"{base_url.rstrip('/')}/api/chat"
-    payload = {
+    payload: dict = {
         "model": model,
         "messages": list(cleaned),
         "stream": False,
     }
+    if temperature is not None:
+        payload["options"] = {"temperature": float(temperature)}
     try:
         with httpx.Client(timeout=timeout) as client:
             response = client.post(url, json=payload)

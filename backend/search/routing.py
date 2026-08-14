@@ -1,6 +1,6 @@
-"""Hybrid query routing — classic first (#98 / Decision #002 / #68 / #69).
+"""Hybrid query routing — classic first (#98 / Decision #002 / #68 / #69 / #71).
 
-Order: classic → semantic when needed → LLM later (v0.8 stub).
+Order: classic → semantic when needed → LLM (RAG) for question-like queries.
 Full hybrid (#69): merge classic + semantic; ``*.ext`` stays classic-only
 unless classic is empty (then escalate to semantic). Short concepts and
 phrases use hybrid so meaning relatives fill in (audit 2026-07-28).
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from indexer.search import DEFAULT_LIMIT, MAX_LIMIT, search_filenames
 
@@ -73,11 +73,29 @@ def is_filename_like(query: str) -> bool:
     return False
 
 
+def is_question_like(query: str) -> bool:
+    """
+    True when the launcher should attempt an inline RAG answer (#71).
+
+    ``?`` suffix or a leading question / instruct word. Filename lookups and
+    short concept search stay file-hit only (Decision #004).
+    """
+    q = (query or "").strip()
+    if not q:
+        return False
+    lower = q.lower()
+    if lower.endswith("?"):
+        return True
+    tokens = q.split()
+    first = tokens[0].lower().rstrip("?.,!;:") if tokens else ""
+    return first in _QUESTION_WORDS
+
+
 def classify_query(query: str) -> Literal["classic", "hybrid"]:
     """
     Pick classic-only vs hybrid (classic + semantic merge).
 
-    LLM never selected here (v0.8).
+    LLM / RAG is gated separately via ``is_question_like`` (#71).
     """
     q = (query or "").strip()
     if not q or is_filename_like(q):
@@ -212,10 +230,21 @@ def run_semantic(query: str, *, limit: int = DEFAULT_LIMIT) -> list[dict]:
     return results
 
 
-def run_llm(query: str, *, limit: int = DEFAULT_LIMIT) -> None:
-    """Placeholder for RAG answers + citations (#71). Chat client is #70."""
-    _ = (query, limit)
-    return None
+def run_llm(query: str, *, limit: int = DEFAULT_LIMIT) -> dict[str, Any] | None:
+    """
+    RAG answers + citations (#71 / #72).
+
+    Soft-fails to None when chat/retrieve unavailable (Decision #003).
+    ``limit`` is unused today (retrieval uses its own top-k cap).
+    """
+    _ = limit
+    try:
+        from llm.rag import run_rag
+
+        return run_rag(query)
+    except Exception:  # noqa: BLE001
+        logger.exception("run_llm failed")
+        return None
 
 
 def _vectors_ready() -> bool:
@@ -226,6 +255,60 @@ def _vectors_ready() -> bool:
         return bool(status.get("available")) and int(status.get("chunk_count") or 0) > 0
     except Exception:  # noqa: BLE001
         return False
+
+
+def _chat_ready() -> bool:
+    try:
+        from llm.client import DEFAULT_CHAT_MODEL, chat_model_available
+
+        return bool(chat_model_available(DEFAULT_CHAT_MODEL))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _with_optional_rag(payload: dict[str, Any], query: str) -> dict[str, Any]:
+    """Attach answer + citations for question-like queries when chat is ready."""
+    out = dict(payload)
+    out.setdefault("answer", None)
+    out.setdefault("citations", [])
+    skipped = list(out.get("stages_skipped") or [])
+    if "llm" not in skipped:
+        skipped.append("llm")
+    out["stages_skipped"] = skipped
+
+    if not is_question_like(query):
+        return out
+    if not _chat_ready():
+        return out
+
+    rag = run_llm(query)
+    if not rag or not rag.get("answer"):
+        return out
+
+    citations = list(rag.get("citations") or [])
+    out["answer"] = rag["answer"]
+    out["citations"] = citations
+    out["stages_skipped"] = [s for s in skipped if s != "llm"]
+    # Question + answer: replace the semantic flood with citation files only.
+    # Sources in the UI are the open path; Files would just duplicate noise.
+    if citations:
+        out["results"] = [
+            {
+                "id": int(c["id"]),
+                "path": c["path"],
+                "name": c["name"],
+                "extension": c.get("extension"),
+                "size": None,
+                "mtime": None,
+                "root_id": None,
+                "page": c.get("page"),
+                "match": "citation",
+                "distance": None,
+            }
+            for c in citations
+        ]
+        out["count"] = len(out["results"])
+    return out
 
 
 def merge_hybrid_results(
@@ -314,13 +397,14 @@ def execute_search(
     mode: Literal["classic", "semantic", "auto", "hybrid"] = "classic",
 ) -> dict:
     """
-    Route and run search (Decision #002 / #69).
+    Route and run search (Decision #002 / #69 / #71).
 
-    - classic: filename/FTS only.
-    - semantic: meaning search only.
+    - classic: filename/FTS only (no RAG).
+    - semantic: meaning search only (no RAG).
     - auto / hybrid: ``*.ext`` → classic when hits exist; empty classic escalates
       to semantic; other queries merge classic + semantic when vectors exist.
-      Soft-fails to classic-only if semantic empty (Ollama down). Never calls LLM.
+      Soft-fails to classic-only if semantic empty (Ollama down).
+      Question-like queries also try RAG when the chat model is ready (#71/#72).
     """
     q = (query or "").strip()
     capped = max(1, min(int(limit), MAX_LIMIT))
@@ -336,6 +420,8 @@ def execute_search(
             "results": results,
             "mode": "semantic",
             "stages_skipped": ["classic", "llm"],
+            "answer": None,
+            "citations": [],
         }
 
     if requested == "classic":
@@ -346,6 +432,8 @@ def execute_search(
             "results": results,
             "mode": "classic",
             "stages_skipped": list(STAGES_LATER),
+            "answer": None,
+            "citations": [],
         }
 
     # auto / hybrid
@@ -354,24 +442,31 @@ def execute_search(
     vectors_ok = bool(q) and _vectors_ready()
 
     if not vectors_ok:
-        return {
-            "query": q,
-            "count": len(classic_hits),
-            "results": classic_hits,
-            "mode": "classic",
-            "stages_skipped": list(STAGES_LATER),
-        }
+        return _with_optional_rag(
+            {
+                "query": q,
+                "count": len(classic_hits),
+                "results": classic_hits,
+                "mode": "classic",
+                "stages_skipped": list(STAGES_LATER),
+            },
+            q,
+        )
 
     # Filename-like with classic hits: stay classic-only (save an embed).
     # Empty classic: escalate to semantic (e.g. missing invoice.pdf → meaning).
     if intent == "classic" and classic_hits:
-        return {
-            "query": q,
-            "count": len(classic_hits),
-            "results": classic_hits,
-            "mode": "classic",
-            "stages_skipped": list(STAGES_LATER),
-        }
+        return _with_optional_rag(
+            {
+                "query": q,
+                "count": len(classic_hits),
+                "results": classic_hits,
+                "mode": "classic",
+                "stages_skipped": list(STAGES_LATER),
+            },
+            q,
+        )
 
     semantic_hits = run_semantic(q, limit=capped)
-    return _pack_semantic_or_hybrid(q, classic_hits, semantic_hits, capped=capped)
+    packed = _pack_semantic_or_hybrid(q, classic_hits, semantic_hits, capped=capped)
+    return _with_optional_rag(packed, q)
