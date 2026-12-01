@@ -21,6 +21,8 @@ const SEARCH_DEBOUNCE_MS = 200
 const RAG_SEARCH_DEBOUNCE_MS = 450
 /** Light status poll while a query is open — refresh hits when the index fingerprint changes (v0.4). */
 const INDEX_POLL_MS = 1500
+/** Session follow-up turns kept for RAG append (#73). Not durable history. */
+const SESSION_HISTORY_MAX = 5
 
 const _QUESTION_WORDS = new Set([
   'what',
@@ -112,6 +114,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
   const [banner, setBanner] = useState(null)
   const [addingFolder, setAddingFolder] = useState(false)
   const dismissedBannerIdsRef = useRef(new Set())
+  const sessionHistoryRef = useRef([])
+  const [sessionHistory, setSessionHistory] = useState([])
   const isIdle = query.trim().length === 0
   // Status unknown → keep search-first copy; only flip when we know root_count is 0 (#146).
   const zeroRoots =
@@ -235,6 +239,11 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     }
   }
 
+  function clearSessionHistory() {
+    sessionHistoryRef.current = []
+    setSessionHistory([])
+  }
+
   async function runSearch(q, { resetSelection, isCancelled } = {}) {
     if (!window.api?.search) {
       if (isCancelled?.()) return
@@ -246,7 +255,18 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
       showBanner('search-error', 'Search unavailable — backend did not respond.', 'error')
       return
     }
-    const result = await window.api.search(q, undefined, 'auto')
+    const priorRaw = sessionHistoryRef.current
+    // Don't send the current question's own prior answer as "history".
+    const prior = [...priorRaw]
+    while (prior.length && prior[prior.length - 1].question === q) {
+      prior.pop()
+    }
+    const result = await window.api.search(
+      q,
+      undefined,
+      'auto',
+      prior.length > 0 ? prior : undefined,
+    )
     if (isCancelled?.()) return
     if (!result.ok) {
       setHits([])
@@ -267,6 +287,18 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
     const next = result.data?.results ?? []
     const nextAnswer = result.data?.answer ?? null
     const nextCitations = result.data?.citations ?? []
+    if (nextAnswer && isQuestionLike(q)) {
+      const prevTurns = sessionHistoryRef.current
+      const last = prevTurns[prevTurns.length - 1]
+      const turns =
+        last && last.question === q
+          ? [...prevTurns.slice(0, -1), { question: q, answer: nextAnswer }]
+          : [...prevTurns, { question: q, answer: nextAnswer }].slice(
+              -SESSION_HISTORY_MAX,
+            )
+      sessionHistoryRef.current = turns
+      setSessionHistory(turns)
+    }
     const navLen = nextCitations.length + next.length
     if (resetSelection) {
       setHits(next)
@@ -449,6 +481,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
         setCitations([])
         setStatus('idle')
         setSelectedIndex(0)
+        sessionHistoryRef.current = []
+        setSessionHistory([])
       })
     }
 
@@ -501,6 +535,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
       setCitations([])
       setStatus('idle')
       setSelectedIndex(0)
+      sessionHistoryRef.current = []
+      setSessionHistory([])
     })
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -586,6 +622,8 @@ export default function LauncherWindow({ onOpenSettings, settingsOpen = false })
           citations={citations}
           selectedIndex={citationSelected}
           onActivate={(hit, index) => void openHit(hit, index)}
+          followUpTurns={Math.max(0, sessionHistory.length - 1)}
+          onClearFollowUp={clearSessionHistory}
         />
         {showFiles ? (
           <>

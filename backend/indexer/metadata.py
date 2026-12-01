@@ -571,9 +571,10 @@ def index_status() -> dict:
 
     chat_ready = False
     try:
-        from llm.client import DEFAULT_CHAT_MODEL, chat_model_available
+        from llm.chat_model import resolve_chat_model
+        from llm.client import chat_model_available
 
-        chat_ready = bool(chat_model_available(DEFAULT_CHAT_MODEL))
+        chat_ready = bool(chat_model_available(resolve_chat_model()))
     except Exception:
         chat_ready = False
 

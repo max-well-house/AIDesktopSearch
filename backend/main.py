@@ -32,10 +32,25 @@ from embeddings.store import run_store_smoke
 from embeddings.queue import get_embed_queue
 from embeddings.generate import list_pending_embed_file_ids
 from embeddings.store import DEFAULT_EMBED_MODEL
-from llm.client import DEFAULT_CHAT_MODEL, ChatClientError, chat
+from llm.chat_model import (
+    chat_model_status,
+    is_likely_chat_model,
+    resolve_chat_model,
+    set_chat_model,
+)
+from llm.client import ChatClientError, chat, chat_model_available
 from llm.pull import get_pull_job
-from llm.schemas import ChatRequest, ChatResponse, ModelPullStatus, OllamaSetupStatus
+from llm.schemas import (
+    ChatModelSelectRequest,
+    ChatModelStatus,
+    ChatRequest,
+    ChatResponse,
+    ModelPullStatus,
+    OllamaSetupStatus,
+    SearchBody,
+)
 from llm.setup import ollama_setup_status
+from capabilities.gpu import detect_gpu
 
 APP_VERSION = "0.0.4"
 
@@ -321,24 +336,87 @@ async def get_search(
     )
 
 
+@app.post("/search", response_model=SearchResponse)
+async def post_search(body: SearchBody):
+    """Same as GET /search with optional session history for RAG follow-ups (#73)."""
+    allowed = {"classic", "semantic", "auto", "hybrid"}
+    resolved = (body.mode or "auto").strip().lower()
+    if resolved not in allowed:
+        resolved = "auto"
+    history = [t.model_dump() for t in (body.history or [])]
+    payload = await asyncio.to_thread(
+        execute_search,
+        body.q,
+        limit=body.limit,
+        mode=resolved,  # type: ignore[arg-type]
+        history=history or None,
+    )
+    citations_raw = payload.get("citations") or []
+    return SearchResponse(
+        query=payload["query"],
+        count=payload["count"],
+        results=[SearchHit(**hit) for hit in payload["results"]],
+        mode=payload["mode"],
+        stages_skipped=payload["stages_skipped"],
+        answer=payload.get("answer"),
+        citations=[CitationHit(**c) for c in citations_raw],
+    )
+
+
+@app.get("/llm/chat-model", response_model=ChatModelStatus)
+async def get_chat_model_status():
+    """Selected chat model + installed options with soft fit tiers (#99)."""
+    gpu = detect_gpu()
+    snap = await asyncio.to_thread(chat_model_status, gpu)
+    return ChatModelStatus(**snap)
+
+
+@app.put("/llm/chat-model", response_model=ChatModelStatus)
+async def put_chat_model(body: ChatModelSelectRequest):
+    """
+    Select an installed Ollama chat model (#99).
+
+    Embed remains locked to nomic-embed-text. Soft-fails selection of missing
+    tags with 400; classic/semantic search stay usable.
+    """
+    name = body.model.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Chat model name required")
+    if not is_likely_chat_model(name):
+        raise HTTPException(
+            status_code=400,
+            detail="That looks like an embedding model — chat stays separate; embed is locked to nomic-embed-text.",
+        )
+    if not chat_model_available(name):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Model {name!r} is not installed in Ollama. Pull it first, then select.",
+        )
+    set_chat_model(name)
+    gpu = detect_gpu()
+    snap = await asyncio.to_thread(chat_model_status, gpu)
+    return ChatModelStatus(**snap)
+
+
 @app.post("/llm/chat", response_model=ChatResponse)
 async def post_llm_chat(body: ChatRequest):
     """
     Send a prompt to the local Ollama chat model (#70).
 
-    Soft-fails with 503 when Ollama or the default chat model is unavailable;
+    Soft-fails with 503 when Ollama or the selected chat model is unavailable;
     classic/semantic search remain usable (Decision #003).
     """
+    model = resolve_chat_model()
     try:
         reply = await asyncio.to_thread(
             chat,
             body.prompt,
             system=body.system,
-            model=DEFAULT_CHAT_MODEL,
+            model=model,
         )
     except ChatClientError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return ChatResponse(reply=reply, model=DEFAULT_CHAT_MODEL)
+    return ChatResponse(reply=reply, model=model)
 
 
 @app.get("/ollama/setup", response_model=OllamaSetupStatus)

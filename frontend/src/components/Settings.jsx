@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import AppMark from './brand/AppMark'
 import OllamaSetup from './OllamaSetup'
+import ChatModelPicker from './ChatModelPicker'
 import { colors } from '../theme'
 import appConfig from '@app-config'
 import { CONTENT_TYPES_CAPTION } from '../supportedContentTypes'
@@ -69,9 +70,10 @@ function embeddingTone(models) {
   return models.embedding ? 'online' : 'off'
 }
 
-function chatLabel(models) {
+function chatLabel(models, selectedName) {
   if (!models) return 'Unknown'
-  return models.chat ? 'Available (llama3.2:3b)' : 'Unavailable — pull llama3.2:3b'
+  const name = selectedName || 'llama3.2:3b'
+  return models.chat ? `Available (${name})` : `Unavailable — pull ${name}`
 }
 
 function chatTone(models) {
@@ -144,6 +146,7 @@ export default function Settings({ onBack }) {
   const [updateBusy, setUpdateBusy] = useState(false)
   const [launcherShortcut, setLauncherShortcutState] = useState(null)
   const [shortcutCapturing, setShortcutCapturing] = useState(false)
+  const [chatModelName, setChatModelName] = useState(null)
 
   async function refreshIndexStatus() {
     if (!window.api?.getIndexStatus) return
@@ -926,6 +929,14 @@ export default function Settings({ onBack }) {
           }}
         />
 
+        <ChatModelPicker
+          onChanged={(data) => {
+            if (data?.selected) setChatModelName(data.selected)
+            void refreshHealthQuiet()
+            void refreshIndexStatus()
+          }}
+        />
+
         <Box sx={{ mb: 2 }}>
           <Typography
             variant="subtitle2"
@@ -1037,7 +1048,8 @@ export default function Settings({ onBack }) {
                   {embeddingLabel(models)}
                 </p>
                 <p className={`status status-${chatTone(models)}`}>
-                  <span className="status-label">Chat model:</span> {chatLabel(models)}
+                  <span className="status-label">Chat model:</span>{' '}
+                  {chatLabel(models, chatModelName)}
                 </p>
                 <p className={`status status-${gpuTone(gpu)}`}>
                   <span className="status-label">GPU:</span> {gpuLabel(gpu)}

@@ -127,4 +127,4 @@ Create / replace / delete / rename under a watched root update `files` rows via 
 
 ## Explicitly not in schema (yet)
 
-Watcher cursors. RAG does **not** add tables — it reads `embedding_chunks` / `vec_chunks` for retrieve and `file_pages_fts` for capped source text (#71). Conversation history (#73) is out of scope for 1.1.
+Watcher cursors. RAG does **not** add tables — it reads `embedding_chunks` / `vec_chunks` for retrieve and `file_pages_fts` for capped source text (#71). Conversation follow-ups (#73) are **session-only in the launcher** (capped append in the RAG prompt) — no conversation tables.

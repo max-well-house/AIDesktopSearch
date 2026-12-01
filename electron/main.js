@@ -25,6 +25,8 @@ const {
   postEmbeddingsPause,
   postEmbeddingsResume,
   fetchSearch,
+  fetchChatModel,
+  putChatModel,
   fetchOllamaSetup,
   postOllamaPull,
   fetchOllamaPull,
@@ -44,6 +46,8 @@ const {
   setPreferSemanticSearch,
   getLauncherShortcut,
   setLauncherShortcut,
+  getChatModel,
+  setChatModel,
 } = require('./prefs')
 const { checkForUpdates } = require('./updates')
 const { launchInstaller, startOllama, getInstallState } = require('./ollamaSetup')
@@ -97,7 +101,7 @@ ipcMain.handle('api:embeddings-smoke', async () => postEmbeddingsSmoke())
 ipcMain.handle('api:embeddings-backfill', async () => postEmbeddingsBackfill())
 ipcMain.handle('api:embeddings-pause', async () => postEmbeddingsPause())
 ipcMain.handle('api:embeddings-resume', async () => postEmbeddingsResume())
-ipcMain.handle('api:search', async (_event, query, limit, mode) => {
+ipcMain.handle('api:search', async (_event, query, limit, mode, history) => {
   const q = query == null ? '' : String(query)
   const capped = limit == null ? 50 : Number(limit)
   if (!Number.isFinite(capped) || capped < 1) {
@@ -105,7 +109,29 @@ ipcMain.handle('api:search', async (_event, query, limit, mode) => {
   }
   const searchMode =
     mode == null || mode === '' ? 'auto' : String(mode)
-  return fetchSearch(q, Math.min(Math.floor(capped), 200), searchMode)
+  return fetchSearch(q, Math.min(Math.floor(capped), 200), searchMode, history)
+})
+ipcMain.handle('api:chat-model', async () => fetchChatModel())
+ipcMain.handle('api:chat-model-set', async (_event, model) => {
+  const name = model == null ? '' : String(model).trim()
+  if (!name) {
+    return { ok: false, error: 'Chat model required', url: null }
+  }
+  const result = await putChatModel(name)
+  if (result.ok) {
+    setChatModel(name)
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('prefs:chat-model-changed', name)
+    }
+  }
+  return result
+})
+ipcMain.handle('prefs:get-chat-model', async () => {
+  try {
+    return { ok: true, chatModel: getChatModel() }
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) }
+  }
 })
 ipcMain.handle('api:ollama-setup', async () => fetchOllamaSetup())
 ipcMain.handle('api:ollama-pull', async () => postOllamaPull())
@@ -653,6 +679,12 @@ app.whenReady().then(async () => {
   clearSavedWindowSize()
   installApplicationMenu()
   await ensureBackend()
+  // Sync prefs → backend when attached or env was stale (#99).
+  try {
+    await putChatModel(getChatModel())
+  } catch (err) {
+    console.warn('[chat-model] sync failed:', err?.message || err)
+  }
   const startHidden = shouldStartHidden()
   createWindow({ show: !startHidden })
   // Shortcut must register even if tray icon fails — otherwise hide is one-way.

@@ -1,17 +1,20 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { colors } from '../../theme'
 import ResultsList, { resultOptionId } from './ResultsList'
 
 /**
  * Inline RAG answer + openable citation rows (#71 / #72).
- * Citations share keyboard selection with file hits via parent index offset.
+ * Optional session follow-up chip (#73) — not a chat transcript.
  */
 export default function AnswerBlock({
   answer,
   citations = [],
   selectedIndex = 0,
   onActivate,
+  followUpTurns = 0,
+  onClearFollowUp,
 }) {
   if (!answer && !citations.length) return null
 
@@ -28,19 +31,50 @@ export default function AnswerBlock({
             bgcolor: colors.surface,
           }}
         >
-          <Typography
-            variant="caption"
+          <Box
             sx={{
-              color: colors.accentTeal,
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-              display: 'block',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
               mb: 0.75,
             }}
           >
-            Answer
-          </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: colors.accentTeal,
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+              }}
+            >
+              Answer
+            </Typography>
+            {followUpTurns > 0 ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <Typography variant="caption" sx={{ color: colors.textSecondary }}>
+                  Follow-up on ({followUpTurns})
+                </Typography>
+                {typeof onClearFollowUp === 'function' ? (
+                  <Button
+                    size="small"
+                    onClick={onClearFollowUp}
+                    sx={{
+                      minWidth: 0,
+                      px: 0.75,
+                      py: 0,
+                      fontSize: '0.7rem',
+                      textTransform: 'none',
+                      color: colors.textSecondary,
+                    }}
+                  >
+                    Clear
+                  </Button>
+                ) : null}
+              </Box>
+            ) : null}
+          </Box>
           <Typography
             variant="body2"
             sx={{

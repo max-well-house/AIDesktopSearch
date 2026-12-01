@@ -7,10 +7,12 @@ const path = require('node:path')
 const { app } = require('electron')
 
 const DEFAULT_LAUNCHER_SHORTCUT = 'Alt+Space'
+const DEFAULT_CHAT_MODEL = 'llama3.2:3b'
 
 const DEFAULTS = {
   preferSemanticSearch: true,
   launcherShortcut: DEFAULT_LAUNCHER_SHORTCUT,
+  chatModel: DEFAULT_CHAT_MODEL,
 }
 
 function prefsPath() {
@@ -57,10 +59,24 @@ function setLauncherShortcut(accelerator) {
   return writePrefs({ launcherShortcut: next }).launcherShortcut
 }
 
+function getChatModel() {
+  const value = readPrefs().chatModel
+  return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_CHAT_MODEL
+}
+
+function setChatModel(model) {
+  const next =
+    typeof model === 'string' && model.trim() ? model.trim() : DEFAULT_CHAT_MODEL
+  return writePrefs({ chatModel: next }).chatModel
+}
+
 module.exports = {
   DEFAULT_LAUNCHER_SHORTCUT,
+  DEFAULT_CHAT_MODEL,
   getPreferSemanticSearch,
   setPreferSemanticSearch,
   getLauncherShortcut,
   setLauncherShortcut,
+  getChatModel,
+  setChatModel,
 }

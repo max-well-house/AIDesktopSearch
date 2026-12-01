@@ -32,9 +32,10 @@ async def build_capabilities() -> Capabilities:
     from embeddings.store import DEFAULT_EMBED_MODEL
 
     embedding_ready = bool(ollama.available) and model_available(DEFAULT_EMBED_MODEL)
-    from llm.client import DEFAULT_CHAT_MODEL, chat_model_available
+    from llm.chat_model import resolve_chat_model
+    from llm.client import chat_model_available
 
-    chat_ready = bool(ollama.available) and chat_model_available(DEFAULT_CHAT_MODEL)
+    chat_ready = bool(ollama.available) and chat_model_available(resolve_chat_model())
     return Capabilities(
         ollama=ollama,
         gpu=gpu,

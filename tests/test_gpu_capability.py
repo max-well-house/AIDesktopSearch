@@ -11,20 +11,21 @@ from capabilities.schema import GpuCapability
 def test_gpu_available_sets_name_and_preferred():
     mock_result = MagicMock()
     mock_result.returncode = 0
-    mock_result.stdout = "NVIDIA GeForce RTX 5060 Ti\n"
+    mock_result.stdout = "NVIDIA GeForce RTX 5060 Ti, 8192\n"
 
     with patch("capabilities.gpu.subprocess.run", return_value=mock_result) as run:
         result = detect_gpu()
 
     assert result.available is True
     assert result.name == "NVIDIA GeForce RTX 5060 Ti"
+    assert result.vram_mib == 8192
     assert gpu_preferred(result) is True
     assert "preferred" in (result.note or "").lower()
     run.assert_called_once()
     args = run.call_args[0][0]
     assert args[0] == "nvidia-smi"
-    assert "--query-gpu=name" in args
-
+    assert "--query-gpu=name,memory.total" in args
+    assert "--format=csv,noheader,nounits" in args
 
 def test_gpu_preferred_ignores_device_name_string():
     """Gates must use available only — never SKU / name forks (Decision #003 #9)."""

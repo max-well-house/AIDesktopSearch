@@ -58,6 +58,32 @@ def test_build_rag_prompt_includes_sources_and_caps_header():
     assert prompt.strip().endswith("Answer:")
 
 
+def test_build_rag_prompt_appends_session_history():
+    sources = [
+        {
+            "file_id": 1,
+            "path": "/docs/list.txt",
+            "name": "list.txt",
+            "page": 1,
+            "text": "milk eggs",
+        }
+    ]
+    prompt = build_rag_prompt(
+        "Anything perishable?",
+        sources,
+        history=[
+            {
+                "question": "What is on my shopping list?",
+                "answer": "Milk and eggs from list.txt.",
+            }
+        ],
+    )
+    assert "Earlier in this session" in prompt
+    assert "What is on my shopping list?" in prompt
+    assert "Milk and eggs from list.txt." in prompt
+    assert "Question: Anything perishable?" in prompt
+    assert "carry that reference" in prompt
+
 def test_filter_rag_hits_keeps_near_best_only():
     ordered = [
         {"file_id": 1, "distance": 0.40},

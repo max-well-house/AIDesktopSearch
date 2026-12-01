@@ -17,6 +17,8 @@ class GpuCapability(BaseModel):
     available: bool | None = None
     name: str | None = None
     note: str | None = None
+    # Soft hardware signal for chat-model fit (#99); advisory only.
+    vram_mib: int | None = None
 
 
 class ModelsCapability(BaseModel):

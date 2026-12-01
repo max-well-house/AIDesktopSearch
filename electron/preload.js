@@ -12,8 +12,17 @@ contextBridge.exposeInMainWorld('api', {
   embeddingsBackfill: () => ipcRenderer.invoke('api:embeddings-backfill'),
   embeddingsPause: () => ipcRenderer.invoke('api:embeddings-pause'),
   embeddingsResume: () => ipcRenderer.invoke('api:embeddings-resume'),
-  search: (query, limit, mode) =>
-    ipcRenderer.invoke('api:search', query, limit, mode),
+  search: (query, limit, mode, history) =>
+    ipcRenderer.invoke('api:search', query, limit, mode, history),
+  getChatModelStatus: () => ipcRenderer.invoke('api:chat-model'),
+  setChatModel: (model) => ipcRenderer.invoke('api:chat-model-set', model),
+  getChatModelPref: () => ipcRenderer.invoke('prefs:get-chat-model'),
+  onChatModelChanged: (callback) => {
+    const handler = (_event, model) => callback(model)
+    ipcRenderer.on('prefs:chat-model-changed', handler)
+    return () =>
+      ipcRenderer.removeListener('prefs:chat-model-changed', handler)
+  },
   getOllamaSetup: () => ipcRenderer.invoke('api:ollama-setup'),
   startOllamaPull: () => ipcRenderer.invoke('api:ollama-pull'),
   getOllamaPullStatus: () => ipcRenderer.invoke('api:ollama-pull-status'),

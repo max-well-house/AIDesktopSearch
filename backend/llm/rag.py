@@ -1,12 +1,15 @@
-"""Retrieval-augmented generation — retrieve → cap → prompt → citations (#71 / #72)."""
+"""Retrieval-augmented generation — retrieve → cap → prompt → citations (#71 / #72).
+
+#73 session follow-ups: optional prior Q&A append (capped). #74 prompt hardening.
+"""
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Sequence
 
+from llm.chat_model import resolve_chat_model
 from llm.client import (
-    DEFAULT_CHAT_MODEL,
     ChatClientError,
     chat,
     chat_model_available,
@@ -23,10 +26,15 @@ RAG_MAX_CONTEXT_CHARS = 4000
 RAG_MAX_CHARS_PER_SOURCE = 2000
 RAG_CHAT_TIMEOUT_SECONDS = 60.0
 RAG_TEMPERATURE = 0.2
+# Session follow-ups (#73): keep last N turns; truncate answers for token budget.
+RAG_HISTORY_MAX_TURNS = 5
+RAG_HISTORY_MAX_ANSWER_CHARS = 500
 
 SYSTEM_PROMPT = (
-    "You are Meshen, a local desktop search assistant. "
-    "Answer ONLY from the numbered Sources. "
+    "You are Meshen, a local desktop search assistant — not a general chatbot. "
+    "Answer ONLY from the numbered Sources for facts about the user's files. "
+    "Earlier session Q&A (when present) is only for resolving follow-ups "
+    "(pronouns, \"that list\", \"the same file\") — it is not a new source of facts. "
     "Lead with a direct answer in one to three short sentences. "
     "Name the supporting file(s) by filename, not page numbers — "
     "the UI lists sources. "
@@ -38,7 +46,7 @@ SYSTEM_PROMPT = (
     "do not inventory every source or list files that do not help. "
     "Never say you could not find something when a source clearly contains it. "
     "If nothing in the sources answers the question, say so in one sentence. "
-    "Do not invent facts or file paths."
+    "Do not invent facts, file paths, or prior answers that were not provided."
 )
 
 
@@ -283,18 +291,60 @@ def retrieve_context(
     return sources
 
 
-def build_rag_prompt(query: str, sources: list[dict[str, Any]]) -> str:
-    """Format user message with numbered capped sources."""
-    blocks: list[str] = [
-        f"Question: {(query or '').strip()}",
-        "",
-        "Instructions: Answer from the strongest relevant source(s) only. "
-        "Be direct. Do not summarize sources that do not answer the question. "
-        "If a source lists multiple items, include every item. "
-        "Do not cite page numbers in the answer.",
-        "",
-        "Sources:",
-    ]
+def _normalize_history(
+    history: Sequence[dict[str, Any]] | None,
+) -> list[dict[str, str]]:
+    """Keep last N Q&A turns; truncate answers for the prompt budget."""
+    if not history:
+        return []
+    cleaned: list[dict[str, str]] = []
+    for raw in history:
+        if not isinstance(raw, dict):
+            continue
+        q = str(raw.get("question") or raw.get("q") or "").strip()
+        a = str(raw.get("answer") or raw.get("a") or "").strip()
+        if not q or not a:
+            continue
+        if len(a) > RAG_HISTORY_MAX_ANSWER_CHARS:
+            a = a[: RAG_HISTORY_MAX_ANSWER_CHARS].rstrip() + "…"
+        cleaned.append({"question": q, "answer": a})
+    if len(cleaned) > RAG_HISTORY_MAX_TURNS:
+        cleaned = cleaned[-RAG_HISTORY_MAX_TURNS:]
+    return cleaned
+
+
+def build_rag_prompt(
+    query: str,
+    sources: list[dict[str, Any]],
+    history: Sequence[dict[str, Any]] | None = None,
+) -> str:
+    """Format user message with optional session append + numbered sources (#73/#74)."""
+    blocks: list[str] = []
+    prior = _normalize_history(history)
+    if prior:
+        blocks.append(
+            "Earlier in this session (resolve follow-ups only; "
+            "facts still come from Sources below):"
+        )
+        for turn in prior:
+            blocks.append(f"Q: {turn['question']}")
+            blocks.append(f"A: {turn['answer']}")
+        blocks.append("")
+
+    blocks.extend(
+        [
+            f"Question: {(query or '').strip()}",
+            "",
+            "Instructions: Answer from the strongest relevant source(s) only. "
+            "Be direct. Do not summarize sources that do not answer the question. "
+            "If a source lists multiple items, include every item. "
+            "Do not cite page numbers in the answer. "
+            "If this question refers to earlier Q&A above, carry that reference "
+            "forward — then ground every fact in Sources.",
+            "",
+            "Sources:",
+        ]
+    )
     for i, src in enumerate(sources, start=1):
         loc = src.get("name") or src.get("path") or f"source-{i}"
         page = src.get("page")
@@ -332,7 +382,8 @@ def run_rag(
     query: str,
     *,
     top_k: int = RAG_TOP_K,
-    model: str = DEFAULT_CHAT_MODEL,
+    model: str | None = None,
+    history: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """
     Full RAG: retrieve → cap → chat → answer + citations.
@@ -344,8 +395,9 @@ def run_rag(
     if not q:
         return None
 
-    if not chat_model_available(model):
-        logger.info("rag skipped: chat model %s unavailable", model)
+    resolved = (model or "").strip() or resolve_chat_model()
+    if not chat_model_available(resolved):
+        logger.info("rag skipped: chat model %s unavailable", resolved)
         return None
 
     sources = retrieve_context(q, top_k=top_k)
@@ -353,12 +405,12 @@ def run_rag(
         logger.info("rag skipped: no retrieved sources for %r", q[:80])
         return None
 
-    prompt = build_rag_prompt(q, sources)
+    prompt = build_rag_prompt(q, sources, history=history)
     try:
         answer = chat(
             prompt,
             system=SYSTEM_PROMPT,
-            model=model,
+            model=resolved,
             timeout=RAG_CHAT_TIMEOUT_SECONDS,
             temperature=RAG_TEMPERATURE,
         )
@@ -375,6 +427,6 @@ def run_rag(
     return {
         "answer": answer,
         "citations": citations_from_sources(sources),
-        "model": model,
+        "model": resolved,
         "source_count": len(sources),
     }

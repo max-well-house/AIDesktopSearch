@@ -17,6 +17,7 @@ const INDEX_EMBEDDINGS_RESUME_URL = `http://${HOST}:${PORT}/index/embeddings/res
 const SEARCH_URL = `http://${HOST}:${PORT}/search`
 const OLLAMA_SETUP_URL = `http://${HOST}:${PORT}/ollama/setup`
 const OLLAMA_PULL_URL = `http://${HOST}:${PORT}/ollama/models/pull`
+const CHAT_MODEL_URL = `http://${HOST}:${PORT}/llm/chat-model`
 const SPAWN_TIMEOUT_MS = 15000
 const POLL_INTERVAL_MS = 250
 // /health may wait ~2s for an Ollama probe; keep headroom above that.
@@ -130,12 +131,55 @@ async function postEmbeddingsResume(timeoutMs = 10000) {
   )
 }
 
-async function fetchSearch(query, limit = 50, mode = 'classic', timeoutMs = 90000) {
+async function fetchSearch(query, limit = 50, mode = 'classic', history = null, timeoutMs = 90000) {
+  const turns = Array.isArray(history)
+    ? history
+        .filter((t) => t && typeof t.question === 'string' && typeof t.answer === 'string')
+        .map((t) => ({
+          question: String(t.question).trim(),
+          answer: String(t.answer).trim(),
+        }))
+        .filter((t) => t.question && t.answer)
+    : []
+
+  if (turns.length > 0) {
+    return fetchJson(
+      SEARCH_URL,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          q: query == null ? '' : String(query),
+          limit: limit == null ? 50 : Number(limit),
+          mode: mode || 'auto',
+          history: turns,
+        }),
+      },
+      timeoutMs,
+    )
+  }
+
   const params = new URLSearchParams()
   params.set('q', query == null ? '' : String(query))
   if (limit != null) params.set('limit', String(limit))
   if (mode) params.set('mode', String(mode))
   return fetchJson(`${SEARCH_URL}?${params.toString()}`, {}, timeoutMs)
+}
+
+async function fetchChatModel(timeoutMs = 8000) {
+  return fetchJson(CHAT_MODEL_URL, {}, timeoutMs)
+}
+
+async function putChatModel(model, timeoutMs = 8000) {
+  return fetchJson(
+    CHAT_MODEL_URL,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model == null ? '' : String(model) }),
+    },
+    timeoutMs,
+  )
 }
 
 async function fetchOllamaSetup(timeoutMs = 8000) {
@@ -208,6 +252,9 @@ function resolveDevBackend() {
  * Packaged → staged runtime under resourcesPath; unpackaged → project .venv.
  */
 function resolveBackendSpawn() {
+  // Lazy require avoids circular load with prefs helpers used at module top.
+  const { getChatModel } = require('./prefs')
+  const chatModel = getChatModel()
   if (app.isPackaged) {
     const packaged = resolvePackagedBackend()
     if (!packaged) return null
@@ -217,12 +264,19 @@ function resolveBackendSpawn() {
       env: {
         ...process.env,
         AIDESKTOP_DB: path.join(app.getPath('userData'), 'index.db'),
+        AIDESKTOP_CHAT_MODEL: chatModel,
       },
     }
   }
   const dev = resolveDevBackend()
   if (!dev) return null
-  return { ...dev, env: { ...process.env } }
+  return {
+    ...dev,
+    env: {
+      ...process.env,
+      AIDESKTOP_CHAT_MODEL: chatModel,
+    },
+  }
 }
 
 function sleep(ms) {
@@ -417,6 +471,8 @@ module.exports = {
   postEmbeddingsPause,
   postEmbeddingsResume,
   fetchSearch,
+  fetchChatModel,
+  putChatModel,
   fetchOllamaSetup,
   postOllamaPull,
   fetchOllamaPull,

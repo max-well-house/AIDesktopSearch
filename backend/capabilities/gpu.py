@@ -45,8 +45,8 @@ def detect_gpu() -> GpuCapability:
         result = subprocess.run(
             [
                 "nvidia-smi",
-                "--query-gpu=name",
-                "--format=csv,noheader",
+                "--query-gpu=name,memory.total",
+                "--format=csv,noheader,nounits",
             ],
             **_subprocess_kwargs(),
         )
@@ -64,11 +64,27 @@ def detect_gpu() -> GpuCapability:
             note=_NOTE_UNAVAILABLE,
         )
 
-    names = [
-        line.strip()
-        for line in (result.stdout or "").splitlines()
-        if line.strip()
-    ]
+    names: list[str] = []
+    vram_mib: int | None = None
+    for line in (result.stdout or "").splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        # csv: "GPU Name, 8192" (nounits) — name may contain commas rarely.
+        if "," in raw:
+            name_part, _, mem_part = raw.rpartition(",")
+            name = name_part.strip()
+            mem_s = mem_part.strip()
+        else:
+            name, mem_s = raw, ""
+        if not name:
+            continue
+        names.append(name)
+        if vram_mib is None and mem_s:
+            try:
+                vram_mib = int(float(mem_s))
+            except ValueError:
+                vram_mib = None
     if not names:
         return GpuCapability(
             available=False,
@@ -80,7 +96,8 @@ def detect_gpu() -> GpuCapability:
         available=True,
         name=names[0],
         note=None,
+        vram_mib=vram_mib,
     )
-    # Gate uses available only — name is display-only.
+    # Gate uses available only — name / vram are display + soft-fit only.
     gpu.note = _NOTE_PREFERRED if gpu_preferred(gpu) else _NOTE_UNAVAILABLE
     return gpu

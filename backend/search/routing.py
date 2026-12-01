@@ -230,7 +230,12 @@ def run_semantic(query: str, *, limit: int = DEFAULT_LIMIT) -> list[dict]:
     return results
 
 
-def run_llm(query: str, *, limit: int = DEFAULT_LIMIT) -> dict[str, Any] | None:
+def run_llm(
+    query: str,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     """
     RAG answers + citations (#71 / #72).
 
@@ -241,7 +246,7 @@ def run_llm(query: str, *, limit: int = DEFAULT_LIMIT) -> dict[str, Any] | None:
     try:
         from llm.rag import run_rag
 
-        return run_rag(query)
+        return run_rag(query, history=history)
     except Exception:  # noqa: BLE001
         logger.exception("run_llm failed")
         return None
@@ -259,14 +264,20 @@ def _vectors_ready() -> bool:
 
 def _chat_ready() -> bool:
     try:
-        from llm.client import DEFAULT_CHAT_MODEL, chat_model_available
+        from llm.chat_model import resolve_chat_model
+        from llm.client import chat_model_available
 
-        return bool(chat_model_available(DEFAULT_CHAT_MODEL))
+        return bool(chat_model_available(resolve_chat_model()))
     except Exception:  # noqa: BLE001
         return False
 
 
-def _with_optional_rag(payload: dict[str, Any], query: str) -> dict[str, Any]:
+def _with_optional_rag(
+    payload: dict[str, Any],
+    query: str,
+    *,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Attach answer + citations for question-like queries when chat is ready."""
     out = dict(payload)
     out.setdefault("answer", None)
@@ -281,7 +292,7 @@ def _with_optional_rag(payload: dict[str, Any], query: str) -> dict[str, Any]:
     if not _chat_ready():
         return out
 
-    rag = run_llm(query)
+    rag = run_llm(query, history=history)
     if not rag or not rag.get("answer"):
         return out
 
@@ -395,6 +406,7 @@ def execute_search(
     *,
     limit: int = DEFAULT_LIMIT,
     mode: Literal["classic", "semantic", "auto", "hybrid"] = "classic",
+    history: list[dict[str, Any]] | None = None,
 ) -> dict:
     """
     Route and run search (Decision #002 / #69 / #71).
@@ -405,6 +417,7 @@ def execute_search(
       to semantic; other queries merge classic + semantic when vectors exist.
       Soft-fails to classic-only if semantic empty (Ollama down).
       Question-like queries also try RAG when the chat model is ready (#71/#72).
+      Optional ``history`` is session follow-up context for RAG only (#73).
     """
     q = (query or "").strip()
     capped = max(1, min(int(limit), MAX_LIMIT))
@@ -451,6 +464,7 @@ def execute_search(
                 "stages_skipped": list(STAGES_LATER),
             },
             q,
+            history=history,
         )
 
     # Filename-like with classic hits: stay classic-only (save an embed).
@@ -465,8 +479,9 @@ def execute_search(
                 "stages_skipped": list(STAGES_LATER),
             },
             q,
+            history=history,
         )
 
     semantic_hits = run_semantic(q, limit=capped)
     packed = _pack_semantic_or_hybrid(q, classic_hits, semantic_hits, capped=capped)
-    return _with_optional_rag(packed, q)
+    return _with_optional_rag(packed, q, history=history)

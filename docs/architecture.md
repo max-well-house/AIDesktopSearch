@@ -347,9 +347,9 @@ Ollama stays a **separate** optional process — never bundled, never parented u
 | Model | Role |
 |-------|------|
 | `nomic-embed-text` | Chunk + query embeddings (semantic) |
-| `llama3.2:3b` | Default chat for RAG (fits Decision #003 VRAM bar) |
+| `llama3.2:3b` | Default chat for RAG (fits Decision #003 VRAM bar); Settings can switch among **installed** Ollama chat tags (#99) with soft fit warnings |
 
-GPU is preferred when `gpu.available`; we do not pin a vendor. Chat model pick among installed tags is #99 (stretch).
+GPU is preferred when `gpu.available` (optional `vram_mib` for soft fit); we do not pin a vendor. Fit tiers are advisory.
 
 ### Retrieve → cap → generate
 
@@ -359,6 +359,7 @@ Question-like query
   → sqlite-vec k-NN (reuse semantic retrieve)
   → keep nearest files (top-3, distance ceiling + slack vs best)
   → load FTS page text (`file_pages_fts`), compact, cap (~4k chars total)
+  → optional session Q&A append (last ≤5 turns, #73 — no DB)
   → system + user prompt (answer only from numbered Sources)
   → POST Ollama /api/chat (llama3.2:3b, low temperature)
   → launcher: Answer + openable citation rows
