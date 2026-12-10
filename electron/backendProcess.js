@@ -224,11 +224,15 @@ function resolvePackagedBackend() {
   const resources = process.resourcesPath
   if (!resources) return null
   const backendDir = path.join(resources, 'backend')
-  const python =
+  const candidates =
     process.platform === 'win32'
-      ? path.join(resources, 'runtime', 'Scripts', 'python.exe')
-      : path.join(resources, 'runtime', 'bin', 'python')
-  if (!fs.existsSync(python)) return null
+      ? [
+          path.join(resources, 'runtime', 'python.exe'),
+          path.join(resources, 'runtime', 'Scripts', 'python.exe'),
+        ]
+      : [path.join(resources, 'runtime', 'bin', 'python')]
+  const python = candidates.find((p) => fs.existsSync(p))
+  if (!python) return null
   if (!fs.existsSync(path.join(backendDir, 'main.py'))) return null
   return { python, backendDir }
 }

@@ -36,6 +36,7 @@
     "start": "npm run build && electron .",
     "package": "npm run build && electron-builder --dir --config electron-builder.config.js",
     "package:portable": "npm run build && electron-builder --win portable --config electron-builder.config.js",
+    "prepackage:windows": "node scripts/sync-app-config.js && node scripts/stage-backend-runtime.js",
     "package:windows": "npm run build && electron-builder --win --config electron-builder.config.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
