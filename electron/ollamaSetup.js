@@ -144,6 +144,35 @@ async function launchInstaller(sendProgress) {
   }
 }
 
+const OLLAMA_VERSION_URL = 'http://127.0.0.1:11434/api/version'
+
+async function ollamaApiUp() {
+  try {
+    const response = await net.fetch(OLLAMA_VERSION_URL, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+/** Ollama's tray app starts the server itself; prefer it over a bare `serve`. */
+function trayAppBeside(binaryPath) {
+  const candidate = path.join(path.dirname(binaryPath), 'ollama app.exe')
+  return fs.existsSync(candidate) ? candidate : null
+}
+
+async function waitForOllama(timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await ollamaApiUp()) return true
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+  return false
+}
+
 async function startOllama(binaryPath) {
   const resolved = binaryPath && typeof binaryPath === 'string' ? binaryPath.trim() : ''
   if (!resolved) {
@@ -153,22 +182,36 @@ async function startOllama(binaryPath) {
     return { ok: false, error: 'Could not find Ollama on this PC.', fallbackUrl: FALLBACK_PAGE }
   }
 
+  if (await ollamaApiUp()) {
+    return { ok: true, alreadyRunning: true }
+  }
+
   const base = path.basename(resolved).toLowerCase()
   const isApp = base.includes('app')
+  const tray = isApp ? resolved : trayAppBeside(resolved)
   try {
-    if (isApp) {
-      const openError = await shell.openPath(resolved)
+    if (tray) {
+      const openError = await shell.openPath(tray)
       if (openError) {
         return { ok: false, error: openError, fallbackUrl: FALLBACK_PAGE }
       }
-      return { ok: true }
+    } else {
+      const child = spawn(resolved, ['serve'], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      child.unref()
     }
-    const child = spawn(resolved, ['serve'], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    child.unref()
+    const up = await waitForOllama(8000)
+    if (!up) {
+      return {
+        ok: false,
+        error:
+          'Ollama did not come up. Open Ollama from the Start menu, then come back here.',
+        fallbackUrl: FALLBACK_PAGE,
+      }
+    }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err?.message || String(err), fallbackUrl: FALLBACK_PAGE }

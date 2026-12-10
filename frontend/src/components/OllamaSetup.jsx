@@ -200,6 +200,14 @@ export default function OllamaSetup({ onReadyChange }) {
       const result = await window.api.startOllama(setup?.binary_path)
       if (result && !result.ok) {
         setError(result.error || 'Could not start Ollama.')
+      } else if (result?.ok) {
+        // Ollama answers on its port but Meshen's backend may still show it offline.
+        const next = await refreshSetup()
+        if (next && next.ollama_status !== 'available') {
+          setError(
+            'Ollama is running, but Meshen has not picked it up yet. Quit Meshen from the tray icon and open it again.',
+          )
+        }
       }
     } catch (err) {
       setError(err?.message || String(err))

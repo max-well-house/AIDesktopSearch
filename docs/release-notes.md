@@ -1,5 +1,23 @@
 # Release notes
 
+## v1.1.1 — Setup installer + Start Ollama fix
+
+Fixes for first run on Windows. Two downloads: the **Setup installer** (recommended) and the **portable** build.
+
+- **Setup installer** — `Meshen Setup 1.1.1.exe` installs per user with Start menu and desktop shortcuts. It starts without unpacking the whole app to a temp folder on every launch, which made the portable slow to open
+- **Start Ollama** — starts Ollama's own tray app (or `ollama serve` when no tray app is found) and waits for it. If Meshen still shows Ollama offline afterward, the message says to quit Meshen from the tray and reopen it
+- **Updates** — the in-app check still points at the portable `Meshen <version>.exe` asset, not the Setup installer
+
+### Install
+
+- **Recommended:** download `Meshen Setup 1.1.1.exe` and run it. Unsigned builds may trigger SmartScreen until a code-signing cert is added
+- **Portable:** download `Meshen 1.1.1.exe`, quit any running Meshen, replace the old file, then launch
+
+### Docs
+
+- [Installation](./install.md)
+- [User guide](./user-guide.md)
+
 ## v1.1.0 — Local AI
 
 Ask a question in the launcher and get a short answer from your indexed files, with sources you can open. Classic and semantic search still work if you skip AI.

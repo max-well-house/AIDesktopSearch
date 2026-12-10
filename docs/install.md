@@ -1,15 +1,17 @@
 # Installation guide
 
-**Supported:** Windows (portable app).  
+**Supported:** Windows.  
 **Not yet:** macOS, Linux.
 
 Meshen is a local desktop search app. You do not need to clone the repo or create a Python venv to use a release build.
 
 ## Get the app
 
-1. Download the Windows portable build from the [GitHub Releases](https://github.com/max-well-house/AIDesktopSearch/releases) page (`Meshen 1.1.0.exe` / `Meshen.1.1.0.exe`, or the current `Meshen <version>.exe` — GitHub may replace spaces in the asset name with dots).
-2. Put it somewhere you can find (e.g. Desktop or a tools folder). No installer required.
-3. Double-click to run.
+1. Go to the [GitHub Releases](https://github.com/max-well-house/AIDesktopSearch/releases) page and download one of:
+   - **`Meshen Setup <version>.exe`** (recommended) — installs for your user account with Start menu and desktop shortcuts. Run it and follow the prompts.
+   - **`Meshen <version>.exe`** (portable) — no install. Put it somewhere you can find and double-click. It unpacks to a temp folder each launch, so it opens more slowly.
+2. GitHub may replace spaces in asset names with dots (`Meshen.Setup.1.1.1.exe`).
+3. Unsigned builds may trigger SmartScreen until a code-signing cert is added.
 
 On first launch, Electron starts the bundled FastAPI backend automatically. The search index is stored under the app’s Windows user data folder (not next to the `.exe`).
 

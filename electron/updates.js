@@ -27,9 +27,10 @@ function compareSemver(a, b) {
 function pickMeshenExeAsset(assets) {
   if (!Array.isArray(assets)) return null
   // GitHub may sanitize spaces in asset names (`Meshen 1.0.4.exe` → `Meshen.1.0.4.exe`).
+  // Portable only — the Setup installer is a separate asset (same version, not a replacement).
   const hit = assets.find((asset) => {
     const name = String(asset?.name || '')
-    return /^Meshen[\s._-].+\.exe$/i.test(name)
+    return /^Meshen[\s._-].+\.exe$/i.test(name) && !/setup/i.test(name)
   })
   return hit?.browser_download_url || null
 }

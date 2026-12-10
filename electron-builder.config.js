@@ -49,6 +49,21 @@ module.exports = {
   win: {
     icon: 'resources/icon.ico',
     artifactName: '${productName} ${version}.${ext}',
+    target: [
+      { target: 'portable', arch: ['x64'] },
+      { target: 'nsis', arch: ['x64'] },
+    ],
+  },
+  nsis: {
+    artifactName: '${productName} Setup ${version}.${ext}',
+    oneClick: true,
+    perMachine: false,
+    allowToChangeInstallationDirectory: false,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: config.name,
+    uninstallDisplayName: config.name,
+    deleteAppDataOnUninstall: false,
   },
   async afterSign(context) {
     if (context.electronPlatformName !== 'win32') return
