@@ -1,5 +1,21 @@
 # Release notes
 
+## v1.1.0 — Local AI
+
+Ask a question in the launcher and get a short answer from your indexed files, with sources you can open. Classic and semantic search still work if you skip AI.
+
+- **Answers with sources** — question-like queries show an Answer plus files you can open (#71, #72)
+- **Guided Local AI** — Settings can install or start Ollama and download `nomic-embed-text` and `llama3.2:3b`. No terminal (#133)
+- **Follow-ups** — the next question can use the last few answers in this session. Clear, Esc, or opening a file resets that (#73)
+- **Chat model** — pick among installed Ollama chat models. Embeddings stay on `nomic-embed-text`. Fit warnings are advisory (#99)
+- **Grounded prompts** — answers stay on the cited files (#74)
+- **Corpus check** — control questions must cite the right file and must not say the answer was not found when that file was cited (#140, #147)
+
+### Docs
+
+- [Installation](./install.md)
+- [User guide](./user-guide.md)
+
 ## v1.0.5 — Settings declutter + first-run
 
 Patch release for the Windows portable build.

@@ -60,6 +60,33 @@ def test_evaluate_rag_requires_answer_and_citation(tmp_path, monkeypatch):
     assert ok, msg
 
 
+def test_evaluate_rag_fails_on_false_not_found(tmp_path, monkeypatch):
+    corpus = tmp_path / "Documents"
+    corpus.mkdir()
+    target = corpus / "Shopping List.txt"
+    target.write_text("eggs", encoding="utf-8")
+
+    def fake_search(_base, _query, **_k):
+        return {
+            "answer": "I could not find a shopping list in the sources.",
+            "citations": [{"path": str(target)}],
+            "results": [{"path": str(target)}],
+            "mode": "auto",
+            "stages_skipped": [],
+        }
+
+    monkeypatch.setattr(eval_mod, "_search", fake_search)
+    ok, msg = eval_mod._evaluate_entry(
+        "What groceries are on the shopping list?",
+        {"must_include": ["Documents/Shopping List.txt"], "mode": "rag"},
+        base_url="http://127.0.0.1:8000",
+        corpus_root=tmp_path,
+        default_mode="rag",
+    )
+    assert not ok
+    assert "false not-found" in msg
+
+
 def test_evaluate_rag_fails_without_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(
         eval_mod,

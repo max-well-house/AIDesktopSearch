@@ -62,7 +62,7 @@ Override project root with `AIDESKTOP_ROOT` when the working directory is unusua
 | Built in-repo | `npm start` | `frontend/dist` via `loadFile` | Electron attach or spawn project `.venv` |
 | Packaged | `npm run package` / `package:portable` | asar `frontend/dist` | Attach, or spawn staged runtime under `resources/` (Decision #009) |
 
-Packaging: electron-builder → `release/win-unpacked/` or portable `release/<productName> <version>.exe` (e.g. `Meshen 1.0.5.exe`). Config: `electron-builder.config.js` (reads `app.config.json`). Identity: `name` → product/artifact, `company` → CompanyName/copyright, `fileDescription` → Windows File description (`package.json` description for the portable NSIS stub; `afterSign` + rcedit for unpacked `Meshen.exe` only — do **not** rcedit the sealed portable or NSIS integrity fails). Updates: Settings checks GitHub Releases (`electron/updates.js`) and opens the browser — no silent overwrite (#137). `extraResources` ships staged `backend/` + `runtime/` from `.packaging/` (#111 / Decision #009). Packaged `AIDESKTOP_DB` → Electron `userData/index.db`.
+Packaging: electron-builder → `release/win-unpacked/` or portable `release/<productName> <version>.exe` (e.g. `Meshen 1.1.0.exe`). Config: `electron-builder.config.js` (reads `app.config.json`). Identity: `name` → product/artifact, `company` → CompanyName/copyright, `fileDescription` → Windows File description (`package.json` description for the portable NSIS stub; `afterSign` + rcedit for unpacked `Meshen.exe` only — do **not** rcedit the sealed portable or NSIS integrity fails). Updates: Settings checks GitHub Releases (`electron/updates.js`) and opens the browser — no silent overwrite (#137). `extraResources` ships staged `backend/` + `runtime/` from `.packaging/` (#111 / Decision #009). Packaged `AIDESKTOP_DB` → Electron `userData/index.db`.
 
 
 ---
@@ -357,7 +357,7 @@ GPU is preferred when `gpu.available` (optional `vram_mib` for soft fit); we do 
 Question-like query
   → embed query (nomic-embed-text)
   → sqlite-vec k-NN (reuse semantic retrieve)
-  → keep nearest files (top-3, distance ceiling + slack vs best)
+  → keep nearest files (top-3, distance ceiling 0.48, slack 0.04 vs best; #147)
   → load FTS page text (`file_pages_fts`), compact, cap (~4k chars total)
   → optional session Q&A append (last ≤5 turns, #73 — no DB)
   → system + user prompt (answer only from numbered Sources)
@@ -365,7 +365,7 @@ Question-like query
   → launcher: Answer + openable citation rows
 ```
 
-Code: `backend/llm/rag.py` (`retrieve_context` → `run_rag`). Routing: `backend/search/routing.py` (`is_question_like` → `run_llm`). Soft-fail: missing Ollama / model / sources → `stages_skipped` includes `llm`; classic/semantic hits still return.
+Code: `backend/llm/rag.py` (`retrieve_context` → `run_rag`). Routing: `backend/search/routing.py` (`is_question_like` → `run_llm`). Soft-fail: missing Ollama / model / sources → `stages_skipped` includes `llm`; classic/semantic hits still return. Knob notes and the control-set run: [research-rag-quality.md](./research-rag-quality.md).
 
 Citations are a subset of search-hit fields (`path`, `name`, optional `page` when the excerpt is a single page). Enter/click uses existing `shell.openPath`.
 

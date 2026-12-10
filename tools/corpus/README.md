@@ -77,7 +77,7 @@ python tools/corpus/eval_search.py --include-rag
 
 Semantic rows are skipped when `semantic_query_ready` is false. RAG rows are skipped unless `--include-rag`, and skipped when `chat_ready` is false.
 
-RAG checks: a non-empty `answer` **and** `must_include` paths in `citations` (falling back to `results`).
+RAG checks: a non-empty `answer`, `must_include` paths in `citations` (falling back to `results`), and no refusal (“could not find”, “not found”, …) when those files were cited (#147).
 
 ## Manifest fields
 

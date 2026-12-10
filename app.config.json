@@ -1,7 +1,7 @@
 {
   "name": "Meshen",
   "company": "Meshen",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "Local-first desktop search that finds files by meaning and keyword",
   "fileDescription": "Desktop search",
   "appId": "com.maxwallace.aidesktopsearch",

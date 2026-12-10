@@ -5,7 +5,7 @@ Requires:
   1. ``python tools/corpus/generate.py`` (or an existing corpus + manifest)
   2. Meshen backend running with that corpus folder as an index root
   3. For ``mode: semantic`` entries: embeddings ready (Ollama + nomic-embed-text)
-  4. For ``--include-rag``: chat model ready (llama3.2:3b) and citations (#71/#72)
+  4. For ``--include-rag``: chat model ready (llama3.2:3b), citations, and no false refusal (#71/#72/#147)
 
 Usage (from repo root):
   python tools/corpus/eval_search.py
@@ -61,6 +61,39 @@ def _hit_paths(payload: dict, *, include_citations: bool = False) -> list[str]:
         if isinstance(hit, dict) and hit.get("path"):
             paths.append(str(hit["path"]).replace("\\", "/"))
     return paths
+
+
+# Control questions are written so the source clearly answers. A refusal
+# while that file is cited is a faithfulness miss (#147), not a retrieve miss.
+_REFUSAL_MARKERS = (
+    "could not find",
+    "couldn't find",
+    "couldn’t find",
+    "could not locate",
+    "couldn't locate",
+    "cannot find",
+    "can't find",
+    "can’t find",
+    "unable to find",
+    "not found",
+    "no information",
+    "nothing in the sources",
+    "not in the sources",
+    "do not have",
+    "don't have",
+    "don’t have",
+    "does not contain",
+    "doesn't contain",
+    "doesn’t contain",
+    "does not answer",
+    "doesn't answer",
+    "doesn’t answer",
+)
+
+
+def _answer_refuses(answer: str) -> bool:
+    text = (answer or "").lower()
+    return any(marker in text for marker in _REFUSAL_MARKERS)
 
 
 def _matches_rel(abs_path: str, rel: str, corpus_root: Path) -> bool:
@@ -142,6 +175,11 @@ def _evaluate_entry(
         if extras:
             detail.append(f"unexpected {extras}")
         return False, "; ".join(detail) + f" (got {len(paths)} hits, mode={payload.get('mode')})"
+    if mode == "rag" and _answer_refuses(answer):
+        snippet = " ".join(answer.split())
+        if len(snippet) > 160:
+            snippet = snippet[:160].rstrip() + "…"
+        return False, f"false not-found while cited source should answer: {snippet!r}"
     return True, f"ok ({len(paths)} hits, mode={payload.get('mode')})"
 
 
